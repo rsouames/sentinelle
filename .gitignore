@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Never commit client data: real configs and consent records name people.
+/config/
+/consents/
+*.sqlite3
+*.db
+/reports/
+
+# Secrets
+.env
+.env.*
