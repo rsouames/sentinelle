@@ -1,0 +1,32 @@
+# Mapping of findings to NIST CSF 2.0 categories.
+#
+# BROUILLON, À VÉRIFIER / DRAFT, TO BE VERIFIED.
+# Proposed by the author of the tool, not reviewed by an auditor. Categories only: no
+# subcategories, and no measure numbers of the Swiss ICT minimum standard.
+status: draft, to be verified
+mapping:
+  email.mx.none: [ID.AM]
+  email.spf.missing: [PR.DS]
+  email.spf.multiple: [PR.DS]
+  email.spf.syntax: [PR.DS]
+  email.spf.broken_include: [PR.DS]
+  email.spf.too_many_lookups: [PR.DS]
+  email.spf.all_pass: [PR.DS]
+  email.spf.all_weak: [PR.DS]
+  email.spf.softfail: [PR.DS]
+  email.spf.ptr: [PR.PS]
+  email.dmarc.missing: [PR.DS]
+  email.dmarc.invalid: [PR.DS]
+  email.dmarc.policy_none: [PR.DS]
+  email.dmarc.policy_quarantine: [PR.DS]
+  email.dmarc.pct_partial: [PR.DS]
+  email.dmarc.no_rua: [DE.CM]
+  email.dmarc.sp_weaker: [PR.DS]
+  email.dkim.not_found: [PR.DS]
+  email.dkim.weak_key: [PR.DS]
+  email.mta_sts.missing: [PR.DS]
+  email.mta_sts.invalid: [PR.DS]
+  email.mta_sts.testing: [PR.DS]
+  email.tls_rpt.missing: [DE.CM]
+  dns.dnssec.unsigned: [PR.DS]
+  dns.dnssec.broken: [PR.DS, PR.IR]

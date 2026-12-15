@@ -1,0 +1,255 @@
+# Texts of the findings. "explanation" is written for a commune secretary without technical
+# background; "fix" is written for their IT provider.
+
+email.mx.none:
+  severity: info
+  title: Ce domaine ne reçoit pas d'e-mails
+  explanation: >-
+    Aucun serveur de messagerie n'est déclaré pour ce domaine. C'est normal s'il ne sert qu'au
+    site web. Des fraudeurs peuvent toutefois s'en servir comme fausse adresse d'expéditeur : il
+    doit donc être protégé comme les autres.
+  fix: >-
+    Si le domaine n'envoie ni ne reçoit d'e-mails, publier un MX nul (« 0 . »), le SPF
+    « v=spf1 -all » et le DMARC « v=DMARC1; p=reject ».
+
+email.spf.missing:
+  severity: high
+  title: Aucune liste des serveurs autorisés à envoyer vos e-mails (SPF)
+  explanation: >-
+    Rien n'indique quels serveurs ont le droit d'envoyer des e-mails en votre nom. Un fraudeur
+    peut plus facilement écrire à vos habitants ou à vos fournisseurs en se faisant passer pour
+    vous.
+  fix: >-
+    Recenser les services qui envoient des e-mails pour le domaine, puis publier un seul
+    enregistrement TXT, par exemple « v=spf1 include:spf.fournisseur.example -all ».
+
+email.spf.multiple:
+  severity: high
+  title: Plusieurs listes SPF se contredisent
+  explanation: >-
+    Le domaine publie plusieurs listes de serveurs autorisés alors qu'une seule est permise. Les
+    messageries les ignorent alors toutes, et la protection ne fonctionne pas.
+  fix: >-
+    Fusionner les mécanismes dans un seul enregistrement TXT « v=spf1 » et supprimer les autres
+    (RFC 7208, section 4.5).
+
+email.spf.syntax:
+  severity: high
+  title: La liste SPF contient une erreur
+  explanation: >-
+    La liste des serveurs autorisés à envoyer vos e-mails est mal écrite. Les messageries ne
+    peuvent pas la lire, et la protection ne fonctionne pas.
+  fix: >-
+    Corriger le terme signalé dans l'enregistrement TXT. Erreurs fréquentes : « ipv4: » au lieu
+    de « ip4: », espace après un signe, valeur manquante après « include: ».
+
+email.spf.broken_include:
+  severity: high
+  title: La liste SPF renvoie vers un service dont la liste est introuvable
+  explanation: >-
+    Votre liste de serveurs autorisés fait référence à un prestataire dont la propre liste est
+    absente ou illisible. Cela peut invalider toute la protection, et vos e-mails légitimes
+    risquent d'être refusés.
+  fix: >-
+    Retirer ou corriger les « include: » ou « redirect= » signalés : chaque cible doit publier
+    exactement un enregistrement SPF valide, sinon l'évaluation se termine en « permerror ».
+
+email.spf.too_many_lookups:
+  severity: high
+  title: La liste SPF est trop longue pour être vérifiée
+  explanation: >-
+    La vérification de vos e-mails demande trop d'étapes. Au-delà de la limite prévue, les
+    messageries abandonnent : la protection ne fonctionne plus et des e-mails légitimes peuvent
+    être refusés.
+  fix: >-
+    Redescendre à 10 requêtes DNS au maximum (include, a, mx, ptr, exists et redirect, includes
+    imbriqués compris) : supprimer les services inutilisés ou remplacer « a » et « mx » par des
+    « ip4: » et « ip6: ».
+
+email.spf.all_pass:
+  severity: critical
+  title: N'importe qui est autorisé à envoyer des e-mails en votre nom
+  explanation: >-
+    La configuration actuelle déclare que tous les serveurs du monde peuvent envoyer des e-mails
+    avec votre adresse. Un fraudeur qui se fait passer pour vous semble donc légitime.
+  fix: >-
+    Remplacer « +all » (ou « all ») par « -all » après avoir vérifié que tous les services
+    d'envoi légitimes sont listés.
+
+email.spf.all_weak:
+  severity: medium
+  title: La liste SPF ne dit pas quoi faire des expéditeurs inconnus
+  explanation: >-
+    Vos serveurs autorisés sont listés, mais rien n'indique que les autres doivent être refusés.
+    La protection est donc très limitée.
+  fix: >-
+    Terminer l'enregistrement par « -all » (ou « ~all » pendant une phase de transition) à la
+    place de « ?all » ou d'une fin sans « all ».
+
+email.spf.softfail:
+  severity: low
+  title: Les expéditeurs inconnus sont signalés comme suspects, mais pas refusés
+  explanation: >-
+    Les e-mails envoyés par des serveurs inconnus sont considérés comme douteux, sans être
+    clairement refusés. C'est acceptable si la protection DMARC est active.
+  fix: >-
+    Passer de « ~all » à « -all » une fois tous les services d'envoi recensés, ou conserver
+    « ~all » avec une politique DMARC « quarantine » ou « reject ».
+
+email.spf.ptr:
+  severity: low
+  title: La liste SPF utilise une méthode abandonnée
+  explanation: >-
+    Une partie de la configuration repose sur une ancienne méthode, lente et peu fiable, que
+    certaines messageries ignorent.
+  fix: >-
+    Remplacer le mécanisme « ptr » par des « ip4: », « ip6: » ou « include: » (RFC 7208,
+    section 5.5).
+
+email.dmarc.missing:
+  severity: high
+  title: Aucune protection contre l'usurpation de votre adresse (DMARC)
+  explanation: >-
+    Rien n'indique aux messageries quoi faire d'un e-mail qui se fait passer pour vous. Un faux
+    message de votre part, par exemple une fausse facture, a plus de chances d'arriver à
+    destination, et vous n'en êtes pas informés.
+  fix: >-
+    Publier en TXT sur _dmarc.<domaine> « v=DMARC1; p=none; rua=mailto:<boîte de rapports> »,
+    analyser les rapports, puis passer à « quarantine » et enfin à « reject ».
+
+email.dmarc.invalid:
+  severity: high
+  title: La protection contre l'usurpation (DMARC) est mal configurée
+  explanation: >-
+    Une protection a été mise en place, mais elle contient une erreur. Les messageries
+    l'ignorent, comme si elle n'existait pas.
+  fix: >-
+    Publier un seul enregistrement valide sur _dmarc.<domaine>, qui commence par
+    « v=DMARC1; p=… » avec p=none, quarantine ou reject.
+
+email.dmarc.policy_none:
+  severity: medium
+  title: La protection contre l'usurpation observe, mais ne bloque rien
+  explanation: >-
+    Les e-mails qui se font passer pour vous peuvent être détectés, mais ils sont quand même
+    livrés. C'est une étape normale au début, qui ne doit pas durer.
+  fix: >-
+    Vérifier dans les rapports DMARC que les envois légitimes passent SPF ou DKIM avec
+    alignement, puis passer à « p=quarantine » et enfin à « p=reject ».
+
+email.dmarc.policy_quarantine:
+  severity: low
+  title: Les faux e-mails vont dans les indésirables au lieu d'être refusés
+  explanation: >-
+    Les e-mails qui se font passer pour vous sont placés dans le courrier indésirable. C'est une
+    bonne protection ; un destinataire peut néanmoins encore les ouvrir.
+  fix: >-
+    Si les rapports DMARC ne montrent plus d'envois légitimes en échec, passer de
+    « p=quarantine » à « p=reject ».
+
+email.dmarc.pct_partial:
+  severity: low
+  title: La protection contre l'usurpation ne s'applique qu'à une partie des e-mails
+  explanation: >-
+    Seul un pourcentage des faux e-mails est traité. Les autres peuvent encore être livrés.
+  fix: >-
+    Retirer « pct= » ou le remettre à 100 une fois la phase de transition terminée.
+
+email.dmarc.no_rua:
+  severity: low
+  title: Personne ne reçoit les rapports d'usurpation
+  explanation: >-
+    Les messageries peuvent vous signaler les tentatives d'usurpation de votre adresse, mais
+    aucune adresse n'est prévue pour recevoir ces rapports.
+  fix: >-
+    Ajouter « rua=mailto:<boîte de rapports> » à l'enregistrement DMARC. Si la boîte est sur un
+    autre domaine, celui-ci doit autoriser la réception (RFC 7489, section 7.1).
+
+email.dmarc.sp_weaker:
+  severity: low
+  title: Les sous-domaines sont moins bien protégés que le domaine principal
+  explanation: >-
+    Un fraudeur peut contourner la protection en utilisant une variante de votre adresse, par
+    exemple « @service.votre-commune.ch ».
+  fix: >-
+    Retirer « sp= » de l'enregistrement DMARC ou l'aligner sur la valeur de « p= ».
+
+email.dkim.not_found:
+  severity: info
+  title: Signature des e-mails (DKIM) non vérifiable depuis l'extérieur
+  explanation: >-
+    Nous n'avons pas trouvé de signature électronique sous les noms habituels. Cela ne prouve pas
+    qu'elle est absente : elle peut porter un autre nom. Votre prestataire peut le confirmer.
+  fix: >-
+    Vérifier dans l'en-tête « DKIM-Signature » d'un e-mail envoyé que le message est signé avec
+    d=<domaine>. Sinon, activer DKIM avec une clé RSA de 2048 bits chez chaque service d'envoi.
+
+email.dkim.weak_key:
+  severity: medium
+  title: La clé de signature des e-mails est trop courte
+  explanation: >-
+    Vos e-mails sont signés, mais avec une clé d'une ancienne génération. Avec des moyens
+    importants, un attaquant pourrait l'imiter.
+  fix: >-
+    Générer une clé RSA de 2048 bits sous un nouveau sélecteur, basculer la signature, puis
+    supprimer l'ancien enregistrement après quelques jours.
+
+email.mta_sts.missing:
+  severity: low
+  title: Le chiffrement des e-mails reçus n'est pas imposé (MTA-STS)
+  explanation: >-
+    Les e-mails qui vous sont envoyés sont en général chiffrés pendant leur transport, mais rien
+    ne l'impose. Un attaquant bien placé sur le réseau pourrait les lire.
+  fix: >-
+    Publier une politique sur https://mta-sts.<domaine>/.well-known/mta-sts.txt et le TXT
+    « v=STSv1; id=… » sur _mta-sts.<domaine>. Commencer par « mode: testing ».
+
+email.mta_sts.invalid:
+  severity: medium
+  title: La règle de chiffrement des e-mails reçus est inutilisable (MTA-STS)
+  explanation: >-
+    Une règle imposant le chiffrement est annoncée, mais elle est introuvable ou incorrecte. Elle
+    ne protège donc pas, et peut dans certains cas gêner la réception d'e-mails.
+  fix: >-
+    Vérifier que le fichier est servi en HTTPS avec un certificat valide, sans redirection, et
+    qu'il contient version, mode, max_age et une ligne mx pour chaque serveur MX.
+
+email.mta_sts.testing:
+  severity: info
+  title: La règle de chiffrement des e-mails reçus est en phase de test
+  explanation: >-
+    La règle est en place, mais elle n'est pas encore appliquée. C'est une étape normale avant
+    l'activation.
+  fix: >-
+    Passer à « mode: enforce » et modifier l'« id » du TXT _mta-sts une fois que les rapports
+    TLS-RPT ne montrent plus d'échecs.
+
+email.tls_rpt.missing:
+  severity: info
+  title: Pas de rapports sur les problèmes de chiffrement des e-mails (TLS-RPT)
+  explanation: >-
+    Si un e-mail qui vous est destiné ne peut pas être transmis de façon chiffrée, personne n'en
+    est averti.
+  fix: >-
+    Publier en TXT sur _smtp._tls.<domaine> « v=TLSRPTv1; rua=mailto:<boîte de rapports> ».
+
+dns.dnssec.unsigned:
+  severity: low
+  title: Les réponses de votre nom de domaine ne sont pas signées (DNSSEC)
+  explanation: >-
+    Le nom de domaine fonctionne comme un annuaire qui indique où se trouvent votre site et votre
+    messagerie. Sans signature, un attaquant pourrait plus facilement falsifier cet annuaire et
+    rediriger vos visiteurs.
+  fix: >-
+    Activer DNSSEC chez l'hébergeur DNS, puis faire publier l'enregistrement DS par le registrar.
+    C'est souvent une simple option.
+
+dns.dnssec.broken:
+  severity: high
+  title: La signature de votre nom de domaine est invalide (DNSSEC)
+  explanation: >-
+    La signature de votre nom de domaine est incorrecte ou expirée. Pour une partie des
+    internautes, votre site et votre messagerie peuvent être inaccessibles.
+  fix: >-
+    Comparer le DS publié par le registrar avec la KSK de la zone et vérifier l'expiration des
+    RRSIG. Cause fréquente : changement d'hébergeur DNS sans retrait préalable du DS.

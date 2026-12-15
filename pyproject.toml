@@ -39,7 +39,11 @@ packages = ["src/sentinelle"]
 testpaths = ["tests"]
 # Hard rule 4: tests never reach the network. --disable-socket makes any attempt fail.
 addopts = "--disable-socket --strict-markers --strict-config"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # Raised by dnspython itself, which imports every DNSSEC algorithm it knows.
+    "ignore:DSA is deprecated",
+]
 
 [tool.ruff]
 line-length = 100
@@ -60,3 +64,4 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 strict = true
 files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
+untyped_calls_exclude = ["dns"]
