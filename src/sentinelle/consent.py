@@ -155,14 +155,12 @@ class ScopeGuard:
             raise ConsentError(f"{org.slug}: consent {record.id} does not cover ports")
         return record
 
-    def authorize(self, host: str, port: int) -> AuthorizedTarget:
-        """Approve one connection attempt, or raise ``ConsentError``.
+    def check_address(self, host: str) -> IPAddress:
+        """Return the address if the consent in force covers it, or raise ``ConsentError``."""
+        return self._require_in_scope(self.require_consent(), host)
 
-        Call it right before each connection, so that a consent expiring mid-run is honoured.
-        """
-        record = self.require_consent()
-        if port not in ALLOWED_PORTS:
-            raise ConsentError(f"port {port} is not on the fixed list of ports")
+    @staticmethod
+    def _require_in_scope(record: ConsentRecord, host: str) -> IPAddress:
         try:
             ip = ip_address(host)
         except ValueError as exc:
@@ -173,4 +171,15 @@ class ScopeGuard:
             raise ConsentError(f"{ip} is not a public address")
         if not any(ip in network for network in record.scope.ips):
             raise ConsentError(f"{ip} is outside the scope of consent {record.id}")
+        return ip
+
+    def authorize(self, host: str, port: int) -> AuthorizedTarget:
+        """Approve one connection attempt, or raise ``ConsentError``.
+
+        Call it right before each connection, so that a consent expiring mid-run is honoured.
+        """
+        record = self.require_consent()
+        ip = self._require_in_scope(record, host)
+        if port not in ALLOWED_PORTS:
+            raise ConsentError(f"port {port} is not on the fixed list of ports")
         return AuthorizedTarget(ip, port, record.id, _key=_GUARD_KEY)

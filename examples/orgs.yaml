@@ -1,0 +1,14 @@
+# Copy this file to /etc/sentinelle/orgs.yaml (or $SENTINELLE_CONFIG_DIR) and edit it there.
+# Never commit real client data.
+- slug: commune-exemple
+  name: Commune d'Exemple
+  domains: [commune.example]
+  web_hosts: [www.commune.example]   # optional
+  ips: [203.0.113.10]                # only used by active checks
+  contact_email: secretariat@commune.example
+  consent_ref: 2026-001              # without it, no active check ever runs
+
+- slug: eaux-exemple
+  name: Service des eaux d'Exemple
+  domains: [eaux.example]
+  contact_email: info@eaux.example
