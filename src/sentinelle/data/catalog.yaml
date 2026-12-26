@@ -76,6 +76,16 @@ email.spf.all_pass:
     Remplacer « +all » (ou « all ») par « -all » après avoir vérifié que tous les services
     d'envoi légitimes sont listés.
 
+email.spf.too_permissive:
+  severity: critical
+  title: Une très grande partie d'Internet est autorisée à envoyer des e-mails en votre nom
+  explanation: >-
+    La liste des serveurs autorisés semble stricte, mais une de ses entrées accepte des millions
+    d'adresses, voire toutes. Un fraudeur qui se fait passer pour vous peut donc sembler légitime.
+  fix: >-
+    Remplacer les termes signalés par les adresses exactes des serveurs d'envoi. S'il s'agit d'un
+    « include: », demander au prestataire de corriger sa liste ou retirer ce service.
+
 email.spf.all_weak:
   severity: medium
   title: La liste SPF ne dit pas quoi faire des expéditeurs inconnus

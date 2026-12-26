@@ -13,6 +13,7 @@ htmlcov/
 # Never commit client data: real configs and consent records name people.
 /config/
 /consents/
+/orgs.yaml
 *.sqlite3
 *.db
 /reports/

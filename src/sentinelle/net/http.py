@@ -4,12 +4,15 @@ import ssl
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpcore
 import httpx
 
 from sentinelle import __version__
+from sentinelle.net import guarded
 
 MAX_BODY_BYTES = 64 * 1024
-_TIMEOUT_SECONDS = 10.0
+_TIMEOUT_SECONDS = 10.0  # for each network operation
+_DEADLINE_SECONDS = 20.0  # for the whole request
 
 
 class HttpError(Exception):
@@ -31,21 +34,43 @@ class HttpGetter(Protocol):
         """Fetch one URL, or raise ``HttpError``."""
 
 
+def _guarded_transport() -> httpx.HTTPTransport:
+    transport = httpx.HTTPTransport()
+    # httpx has no public option for the network backend of its connection pool.
+    transport._pool = httpcore.ConnectionPool(
+        ssl_context=httpx.create_ssl_context(),
+        max_keepalive_connections=0,  # the deadline is per connection, so never reuse one
+        network_backend=guarded.GuardedBackend(
+            deadline_seconds=_DEADLINE_SECONDS,
+            inner=httpcore.SyncBackend(),
+            resolve=guarded.resolve,
+        ),
+    )
+    return transport
+
+
 class HttpClient:
-    """``HttpGetter`` backed by httpx."""
+    """``HttpGetter`` backed by httpx. Ignores proxy settings: a proxy would bypass the guard."""
 
     def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
         self._client = httpx.Client(
-            transport=transport,
+            transport=transport or _guarded_transport(),
+            trust_env=False,
             timeout=_TIMEOUT_SECONDS,
             follow_redirects=False,
-            headers={"User-Agent": f"sentinelle/{__version__} (passive posture check)"},
+            headers={
+                "User-Agent": f"sentinelle/{__version__} (passive posture check)",
+                "Accept-Encoding": "identity",
+            },
         )
 
     def get(self, url: str) -> HttpResponse:
         body = b""
         try:
             with self._client.stream("GET", url) as response:
+                # A tiny compressed reply can expand to gigabytes before the size is checked.
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise HttpError(f"{url}: compressed reply, although none was accepted")
                 for chunk in response.iter_bytes():
                     body += chunk
                     if len(body) >= MAX_BODY_BYTES:

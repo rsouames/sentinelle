@@ -54,6 +54,7 @@ def spf(*records: str, **zones: str) -> list[Finding]:
         (["v=spf1 mx"], ["email.spf.all_weak"]),
         (["v=spf1 mx ~all"], ["email.spf.softfail"]),
         (["v=spf1 ptr -all"], ["email.spf.ptr"]),
+        (["v=spf1 ip4:0.0.0.0/0 -all"], ["email.spf.too_permissive"]),
         (["v=spf1 include:gone.ch -all"], ["email.spf.broken_include"]),
         (["v=spf1" + " a:x.ch" * 10 + " -all"], []),
         (["v=spf1" + " a:x.ch" * 11 + " -all"], ["email.spf.too_many_lookups"]),

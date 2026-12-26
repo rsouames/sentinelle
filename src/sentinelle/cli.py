@@ -16,6 +16,7 @@ from sentinelle.models import CheckOutcome, OutcomeStatus
 from sentinelle.net.dns import DnspythonResolver
 from sentinelle.net.http import HttpClient
 from sentinelle.runner import run_passive_checks
+from sentinelle.text import printable
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
 
@@ -43,7 +44,7 @@ def _config_errors() -> Iterator[None]:
     try:
         yield
     except ConfigError as exc:
-        typer.echo(f"Configuration error: {exc}", err=True)
+        typer.echo(printable(f"Configuration error: {exc}", keep_newlines=True), err=True)
         raise typer.Exit(2) from exc
 
 
@@ -78,15 +79,21 @@ def run(
         raise typer.Exit(1)
 
 
+def _echo(line: str) -> None:
+    """Print one line. Part of it may come from the DNS or from a server, so nothing is raw."""
+    typer.echo(printable(line))
+
+
 def _print_outcomes(organisation: Organisation, outcomes: list[CheckOutcome]) -> None:
-    typer.echo(f"\n{organisation.name}")
+    typer.echo()
+    _echo(organisation.name)
     findings = [finding for outcome in outcomes for finding in outcome.findings]
     for finding in sorted(findings, key=lambda finding: -finding.severity):
         title = CATALOG[finding.check_id].title
-        typer.echo(f"  [{finding.severity.name}] {finding.target}: {title} ({finding.check_id})")
+        _echo(f"  [{finding.severity.name}] {finding.target}: {title} ({finding.check_id})")
     for outcome in outcomes:
         if outcome.status is OutcomeStatus.ERROR:
-            typer.echo(f"  not checked: {outcome.check} on {outcome.target}: {outcome.error}")
+            _echo(f"  not checked: {outcome.check} on {outcome.target}: {outcome.error}")
     if not findings:
         typer.echo("  no findings")
 
@@ -106,18 +113,18 @@ def check_consent(
     try:
         record = guard.require_consent()
     except ConsentError as exc:
-        typer.echo(f"REFUSED: {exc}")
+        _echo(f"REFUSED: {exc}")
         raise typer.Exit(1) from exc
-    typer.echo(f"Consent {record.id} for {record.client_name}")
-    typer.echo(f"  signed on {record.signed_on} by {record.signatory.name}")
-    typer.echo(f"  valid from {record.valid_from} to {record.expires_on}")
+    _echo(f"Consent {record.id} for {record.client_name}")
+    _echo(f"  signed on {record.signed_on} by {record.signatory.name}")
+    _echo(f"  valid from {record.valid_from} to {record.expires_on}")
     refused = False
     for ip in organisation.ips:
         try:
             guard.check_address(str(ip))
-            typer.echo(f"  {ip}: in scope")
+            _echo(f"  {ip}: in scope")
         except ConsentError as exc:
             refused = True
-            typer.echo(f"  {ip}: REFUSED: {exc}")
+            _echo(f"  {ip}: REFUSED: {exc}")
     if refused:
         raise typer.Exit(1)

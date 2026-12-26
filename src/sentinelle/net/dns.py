@@ -1,5 +1,6 @@
 """DNS access. Checks depend on the ``Resolver`` protocol, never on dnspython directly."""
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -121,3 +122,37 @@ class DnspythonResolver:
             dns.rdatatype.from_text(rdtype),
         )
         return SignedAnswer(answer.rrset, rrsig)
+
+
+class DeadlineResolver:
+    """Stops asking another ``Resolver`` once the time is up.
+
+    A hostile zone can otherwise answer dozens of lookups, each just before its own timeout.
+    """
+
+    def __init__(self, inner: Resolver, seconds: float) -> None:
+        self._inner = inner
+        self._end = time.monotonic() + seconds
+
+    def _in_time(self) -> Resolver:
+        if time.monotonic() >= self._end:
+            raise DnsError("the DNS lookups of this check took too long")
+        return self._inner
+
+    def exists(self, name: str) -> bool:
+        return self._in_time().exists(name)
+
+    def has_address(self, name: str) -> bool:
+        return self._in_time().has_address(name)
+
+    def txt(self, name: str) -> list[str]:
+        return self._in_time().txt(name)
+
+    def mx(self, name: str) -> list[str]:
+        return self._in_time().mx(name)
+
+    def zone_apex(self, name: str) -> str:
+        return self._in_time().zone_apex(name)
+
+    def signed(self, name: str, rdtype: str) -> SignedAnswer:
+        return self._in_time().signed(name, rdtype)
