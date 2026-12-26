@@ -10,6 +10,8 @@ import httpcore
 
 from sentinelle.net.addresses import is_public
 
+_DEADLINE_SECONDS = 20.0  # for a whole connection
+
 
 def resolve(host: str, port: int) -> list[str]:
     """Addresses of a host, in the order preferred by the system."""
@@ -74,6 +76,13 @@ class GuardedBackend(httpcore.NetworkBackend):
             else:
                 return _DeadlineStream(stream, deadline)
         raise failure
+
+
+def public_internet() -> GuardedBackend:
+    """The backend for real connections."""
+    return GuardedBackend(
+        deadline_seconds=_DEADLINE_SECONDS, inner=httpcore.SyncBackend(), resolve=resolve
+    )
 
 
 class _DeadlineStream(httpcore.NetworkStream):

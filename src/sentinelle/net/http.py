@@ -1,7 +1,7 @@
 """Plain HTTPS GET requests: no authentication, no redirects, bounded time and size."""
 
-import ssl
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Protocol
 
 import httpcore
@@ -9,10 +9,10 @@ import httpx
 
 from sentinelle import __version__
 from sentinelle.net import guarded
+from sentinelle.net.tls import certificate_error
 
 MAX_BODY_BYTES = 64 * 1024
 _TIMEOUT_SECONDS = 10.0  # for each network operation
-_DEADLINE_SECONDS = 20.0  # for the whole request
 
 
 class HttpError(Exception):
@@ -27,6 +27,7 @@ class HttpCertificateError(HttpError):
 class HttpResponse:
     status: int
     text: str
+    headers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # lower-case names
 
 
 class HttpGetter(Protocol):
@@ -40,11 +41,7 @@ def _guarded_transport() -> httpx.HTTPTransport:
     transport._pool = httpcore.ConnectionPool(
         ssl_context=httpx.create_ssl_context(),
         max_keepalive_connections=0,  # the deadline is per connection, so never reuse one
-        network_backend=guarded.GuardedBackend(
-            deadline_seconds=_DEADLINE_SECONDS,
-            inner=httpcore.SyncBackend(),
-            resolve=guarded.resolve,
-        ),
+        network_backend=guarded.public_internet(),
     )
     return transport
 
@@ -75,16 +72,14 @@ class HttpClient:
                     body += chunk
                     if len(body) >= MAX_BODY_BYTES:
                         break
+        except httpx.InvalidURL as exc:
+            raise HttpError(f"{url[:200]}: invalid address: {exc}") from exc
         except httpx.HTTPError as exc:
-            if _is_certificate_error(exc):
+            if certificate_error(exc) is not None:
                 raise HttpCertificateError(f"{url}: {exc}") from exc
             raise HttpError(f"{url}: {type(exc).__name__}: {exc}") from exc
-        return HttpResponse(response.status_code, body[:MAX_BODY_BYTES].decode("utf-8", "replace"))
-
-
-def _is_certificate_error(error: BaseException | None) -> bool:
-    while error is not None:
-        if isinstance(error, ssl.SSLCertVerificationError):
-            return True
-        error = error.__cause__ or error.__context__
-    return False
+        headers: dict[str, tuple[str, ...]] = {}
+        for name, value in response.headers.multi_items():
+            headers[name.lower()] = (*headers.get(name.lower(), ()), value)
+        text = body[:MAX_BODY_BYTES].decode("utf-8", "replace")
+        return HttpResponse(response.status_code, text, headers)

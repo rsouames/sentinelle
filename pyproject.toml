@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 authors = [{ name = "Redwane Souames" }]
 dependencies = [
+    "cryptography>=44",
     "dnspython[dnssec]>=2.7",
     "httpx>=0.28",
     "idna>=3.22",

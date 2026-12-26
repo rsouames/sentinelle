@@ -15,6 +15,7 @@ from sentinelle.consent import ConsentError, ScopeGuard, load_consents
 from sentinelle.models import CheckOutcome, OutcomeStatus
 from sentinelle.net.dns import DnspythonResolver
 from sentinelle.net.http import HttpClient
+from sentinelle.net.tls import TlsClient
 from sentinelle.runner import run_passive_checks
 from sentinelle.text import printable
 
@@ -36,7 +37,7 @@ def main() -> None:
 
 def build_context(nameservers: list[str]) -> CheckContext:
     """Create the real network adapters. Replaced in tests."""
-    return CheckContext(DnspythonResolver(nameservers=nameservers), HttpClient())
+    return CheckContext(DnspythonResolver(nameservers=nameservers), HttpClient(), TlsClient())
 
 
 @contextmanager

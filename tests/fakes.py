@@ -4,6 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from sentinelle.net.dns import DnsError, SignedAnswer
 from sentinelle.net.http import HttpError, HttpResponse
+from sentinelle.net.tls import TlsError, TlsObservation
 
 
 class FakeResolver:
@@ -68,3 +69,16 @@ class FakeHttp:
         if isinstance(page, HttpError):
             raise page
         return page
+
+
+class FakeTls:
+    """Shows canned certificates or raises canned errors; unknown hosts are unreachable."""
+
+    def __init__(self, hosts: Mapping[str, TlsObservation | TlsError] | None = None) -> None:
+        self._hosts = hosts or {}
+
+    def probe(self, host: str) -> TlsObservation:
+        seen = self._hosts.get(host, TlsError(f"{host}: unreachable"))
+        if isinstance(seen, TlsError):
+            raise seen
+        return seen
