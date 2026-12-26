@@ -80,3 +80,16 @@ def test_real_connections_go_through_the_guard(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("sentinelle.net.guarded.resolve", lambda host, port: ["127.0.0.1"])
     with pytest.raises(HttpError, match="public"):
         HttpClient().get("https://example.ch/")
+
+
+def test_returns_every_header_in_lower_case() -> None:
+    reply = httpx.Response(200, headers=[("X-A", "1"), ("x-a", "2, 3"), ("X-B", "")])
+    headers = client(lambda _: reply).get("https://example.ch/").headers
+    assert headers["x-a"] == ("1", "2, 3")
+    assert headers["x-b"] == ("",)
+
+
+def test_an_impossible_address_is_an_http_error() -> None:
+    # A hostile redirect can lead to one.
+    with pytest.raises(HttpError, match="address"):
+        client(lambda _: httpx.Response(200)).get("https://example.ch/" + "a" * 70_000)

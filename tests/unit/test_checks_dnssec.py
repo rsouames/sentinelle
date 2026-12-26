@@ -14,7 +14,7 @@ from sentinelle.checks.context import CheckContext
 from sentinelle.checks.dnssec import check_dnssec
 from sentinelle.models import Finding
 from sentinelle.net.dns import DnsError, SignedAnswer
-from tests.fakes import FakeHttp, FakeResolver
+from tests.fakes import FakeHttp, FakeResolver, FakeTls
 
 DOMAIN = "example.ch"
 ZONE = dns.name.from_text(DOMAIN)
@@ -62,7 +62,7 @@ def make_zone(*, lifetime: int = 3600, inception: int | None = None) -> SignedZo
 
 def run(answers: dict[tuple[str, str], SignedAnswer], domain: str = DOMAIN) -> list[Finding]:
     resolver = FakeResolver(signed=answers, apexes={"eaux.example.ch": DOMAIN})
-    return check_dnssec(domain, CheckContext(resolver, FakeHttp()))
+    return check_dnssec(domain, CheckContext(resolver, FakeHttp(), FakeTls()))
 
 
 def ids(findings: list[Finding]) -> list[str]:
@@ -106,4 +106,4 @@ def test_missing_signatures_are_broken(rdtype: str) -> None:
 
 def test_a_dns_failure_is_an_error() -> None:
     with pytest.raises(DnsError):
-        check_dnssec(DOMAIN, CheckContext(FakeResolver(failing=[DOMAIN]), FakeHttp()))
+        check_dnssec(DOMAIN, CheckContext(FakeResolver(failing=[DOMAIN]), FakeHttp(), FakeTls()))

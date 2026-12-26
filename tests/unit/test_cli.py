@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from sentinelle import cli
 from sentinelle.checks.context import CheckContext
 from sentinelle.net.dns import DnsError
-from tests.fakes import FakeHttp, FakeResolver
+from tests.fakes import FakeHttp, FakeResolver, FakeTls
 
 TODAY = date.today()  # noqa: DTZ011
 GOOD = {
@@ -58,7 +58,9 @@ document_sha256: "{"a" * 64}"
 
 
 def invoke(monkeypatch: pytest.MonkeyPatch, resolver: FakeResolver, *args: str) -> tuple[int, str]:
-    monkeypatch.setattr(cli, "build_context", lambda _: CheckContext(resolver, FakeHttp()))
+    monkeypatch.setattr(
+        cli, "build_context", lambda _: CheckContext(resolver, FakeHttp(), FakeTls())
+    )
     result = CliRunner().invoke(cli.app, list(args))
     return result.exit_code, result.output
 
@@ -176,7 +178,9 @@ def test_a_checked_domain_cannot_send_control_codes_to_the_terminal(
         def txt(self, name: str) -> list[str]:
             raise DnsError("\x1b[2K\x1b[1Afake\nline")
 
-    monkeypatch.setattr(cli, "build_context", lambda _: CheckContext(HostileResolver(), FakeHttp()))
+    monkeypatch.setattr(
+        cli, "build_context", lambda _: CheckContext(HostileResolver(), FakeHttp(), FakeTls())
+    )
     # color=True: otherwise click removes the codes because the output is not a terminal.
     result = CliRunner().invoke(cli.app, ["run", "--config-dir", str(config_dir)], color=True)
     assert "\\x1b[2K\\x1b[1Afake\\nline" in result.output

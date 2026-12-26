@@ -8,7 +8,8 @@ non-technical readers, with a technical fix for their IT provider.
 
 ## What it checks today
 
-For each domain, using DNS lookups and one HTTPS GET (the MTA-STS policy file):
+For each domain, using DNS lookups and one HTTPS GET (the MTA-STS policy file), and for each
+website, using TLS handshakes and HTTPS GETs of the front page:
 
 | Area | Checks |
 |---|---|
@@ -17,11 +18,19 @@ For each domain, using DNS lookups and one HTTPS GET (the MTA-STS policy file):
 | DKIM | key size, for a short list of common selectors |
 | Transport | MTA-STS record and policy file, TLS-RPT record |
 | DNS | MX, DNSSEC signature of the zone |
+| Certificate | expired or about to, wrong name, untrusted or incomplete chain |
+| TLS version | servers that support nothing newer than TLS 1.1 |
+| HTTPS only | HSTS presence and duration |
+| Page headers | CSP that restricts scripts, framing, `nosniff`, referrer policy |
+
+The websites are the `web_hosts` of the organisation. If there are none, each domain and its `www`
+name are checked, when they have an address. List the `web_hosts` if a domain has an address but no
+website: otherwise every run reports it as "not checked".
 
 ## Planned
 
-TLS certificates and protocols, HTTP headers, run history with diff, French HTML/PDF report,
-alert email, and port exposure checks for clients who signed a consent.
+Run history with diff, French HTML/PDF report, alert email, and port exposure checks for clients
+who signed a consent.
 
 ## What it does not do
 
@@ -32,6 +41,10 @@ alert email, and port exposure checks for clients who signed a consent.
   "missing".
 - The DNSSEC check validates the zone against its DS record. It does not validate the chain above
   (TLD and root).
+- A server that accepts both old and current TLS versions is not detected: finding out requires
+  offering it only the old ones, which is more than an ordinary connection.
+- Only the front page and one address of each website are checked. The quality of a CSP is not
+  assessed. A page that redirects to a site that is not listed, or to `http://`, is "not checked".
 - The mapping to NIST CSF 2.0 categories is a draft that nobody has verified.
 
 ## Legal rules, enforced in code
@@ -49,8 +62,8 @@ A client can only consent for systems it operates, not for those of its web or m
 
 The systems being checked are not trusted:
 
-- HTTPS requests only go to public addresses, have 20 seconds in total and refuse compressed
-  replies. Proxy settings (`HTTPS_PROXY`) are ignored, because a proxy would bypass these limits.
+- HTTPS requests and TLS handshakes only go to public addresses and have 20 seconds in total.
+  Compressed replies are refused. Redirects are only followed between the checked websites. Proxy settings (`HTTPS_PROXY`) are ignored, because a proxy would bypass these limits.
 - The DNS lookups of one check stop after about a minute.
 - Control characters are printed as escapes, so a DNS record cannot forge the output.
 - Configuration files with repeated keys or YAML aliases are refused.
