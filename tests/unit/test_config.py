@@ -69,3 +69,17 @@ def test_rejects_files_that_are_not_a_list_of_organisations(tmp_path: Path, text
 def test_missing_file_is_a_config_error(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match=r"orgs\.yaml"):
         load_organisations(tmp_path / "orgs.yaml")
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        (MINIMAL + "  name: Autre\n", "repeated key"),
+        ("- &a [x]\n- *a\n", "alias"),
+        ("- 2026-13-45\n", "month"),
+        ("[" * 5000, "nested"),
+    ],
+)
+def test_rejects_yaml_that_is_ambiguous_or_hostile(tmp_path: Path, text: str, reason: str) -> None:
+    with pytest.raises(ConfigError, match=reason):
+        load_organisations(write(tmp_path, text))

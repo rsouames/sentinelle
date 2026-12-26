@@ -6,7 +6,7 @@ enforced here rather than left to the caller: the only way to obtain an ``Author
 """
 
 from collections.abc import Callable, Iterable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address
 from pathlib import Path
 from typing import Literal, Self
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from pydantic import Field, ValidationError, field_validator, model_validator
 
 from sentinelle.config import ConfigError, Organisation, StrictModel, read_yaml
+from sentinelle.net.addresses import is_public
 
 type IPAddress = IPv4Address | IPv6Address
 type IPNetwork = IPv4Network | IPv6Network
@@ -27,6 +28,14 @@ ALLOWED_PORTS = frozenset(
 
 # Widest network accepted in a consent record, to catch typos such as /8 instead of /28.
 _MIN_PREFIX = {4: 24, 6: 120}
+
+_MAX_NETWORKS = 16
+_MAX_VALIDITY = timedelta(days=731)  # two years, including a leap day
+
+# Hashes that prove nothing: all zeros, and the SHA-256 of an empty file.
+_PLACEHOLDER_HASHES = frozenset(
+    {"0" * 64, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+)
 
 _GUARD_KEY = object()
 
@@ -42,7 +51,7 @@ class Signatory(StrictModel):
 
 class ConsentScope(StrictModel):
     checks: frozenset[Literal["ports"]]
-    ips: tuple[IPv4Network | IPv6Network, ...] = Field(min_length=1)
+    ips: tuple[IPv4Network | IPv6Network, ...] = Field(min_length=1, max_length=_MAX_NETWORKS)
     allow_private: bool = False
 
     @field_validator("ips")
@@ -58,6 +67,7 @@ class ConsentRecord(StrictModel):
     """A signed authorisation. The signed document itself is kept offline, by its hash."""
 
     id: str = Field(min_length=1)
+    client_slug: str = Field(min_length=1)
     client_name: str = Field(min_length=1)
     signatory: Signatory
     signed_on: date
@@ -72,7 +82,16 @@ class ConsentRecord(StrictModel):
             raise ValueError("signed_on must not be later than valid_from")
         if self.expires_on < self.valid_from:
             raise ValueError("expires_on must not be earlier than valid_from")
+        if self.expires_on - self.valid_from > _MAX_VALIDITY:
+            raise ValueError("a consent must not last more than two years")
         return self
+
+    @field_validator("document_sha256")
+    @classmethod
+    def _reject_placeholder_hashes(cls, digest: str) -> str:
+        if digest in _PLACEHOLDER_HASHES:
+            raise ValueError("document_sha256 is a placeholder, not the hash of a signed document")
+        return digest
 
 
 class ConsentRegistry:
@@ -101,16 +120,24 @@ def load_consents(directory: Path) -> ConsentRegistry:
 
 
 class AuthorizedTarget:
-    """An address and port that ``ScopeGuard`` has approved. Cannot be created directly."""
+    """An address and port that ``ScopeGuard`` has approved. Only it can create one."""
 
     __slots__ = ("consent_id", "ip", "port")
+    ip: IPAddress
+    port: int
+    consent_id: str
 
     def __init__(self, ip: IPAddress, port: int, consent_id: str, *, _key: object = None) -> None:
         if _key is not _GUARD_KEY:
             raise ConsentError("AuthorizedTarget can only be created by ScopeGuard.authorize")
-        self.ip = ip
-        self.port = port
-        self.consent_id = consent_id
+        for name, value in (("ip", ip), ("port", port), ("consent_id", consent_id)):
+            object.__setattr__(self, name, value)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise ConsentError("an approved target cannot be changed")
+
+    def __delattr__(self, name: str) -> None:
+        raise ConsentError("an approved target cannot be changed")
 
 
 def _today_in_switzerland() -> date:
@@ -139,6 +166,10 @@ class ScopeGuard:
         record = self._registry.get(org.consent_ref)
         if record is None:
             raise ConsentError(f"{org.slug}: consent {org.consent_ref!r} not found")
+        if record.client_slug != org.slug:
+            raise ConsentError(
+                f"{org.slug}: consent {record.id} was given for {record.client_slug!r}"
+            )
         if record.client_name != org.name:
             raise ConsentError(
                 f"{org.slug}: consent {record.id} was signed by {record.client_name!r}, "
@@ -167,7 +198,7 @@ class ScopeGuard:
             raise ConsentError(f"{host!r} is not an IP address") from exc
         if isinstance(ip, IPv6Address) and ip.ipv4_mapped is not None:
             ip = ip.ipv4_mapped
-        if not record.scope.allow_private and (not ip.is_global or ip.is_multicast):
+        if not record.scope.allow_private and not is_public(ip):
             raise ConsentError(f"{ip} is not a public address")
         if not any(ip in network for network in record.scope.ips):
             raise ConsentError(f"{ip} is outside the scope of consent {record.id}")

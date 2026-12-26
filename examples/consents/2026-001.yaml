@@ -1,13 +1,15 @@
 # One file per signed consent. Keep the signed document itself offline.
 id: 2026-001
+client_slug: commune-exemple         # must match "slug" in orgs.yaml exactly
 client_name: Commune d'Exemple       # must match "name" in orgs.yaml exactly
 signatory: {name: Camille Exemple, role: Syndic}
 signed_on: 2026-11-30
 valid_from: 2026-12-01
-expires_on: 2027-11-30               # last valid day, included
+expires_on: 2027-11-30               # last valid day, included; at most two years
 scope:
   checks: [ports]
-  # Only addresses that the client operates. A commune cannot consent on behalf of its web host.
+  # At most 16 networks. Only addresses that the client operates. A commune cannot consent on behalf of its web host.
   ips: [203.0.113.10/32]
   allow_private: false               # true only for a local lab
-document_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+# Output of: shasum -a 256 signed-consent.pdf
+document_sha256: "8d0bdf42b2004e36dd184f122923a71e32b0c6e98d40d7f0a8f6aa7747b8002f"

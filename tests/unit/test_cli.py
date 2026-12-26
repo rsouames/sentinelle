@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 
 from sentinelle import cli
 from sentinelle.checks.context import CheckContext
+from sentinelle.net.dns import DnsError
 from tests.fakes import FakeHttp, FakeResolver
 
 TODAY = date.today()  # noqa: DTZ011
@@ -43,6 +44,7 @@ def write_consent(config_dir: Path, *, expires_on: date, ip: str = "8.8.8.8") ->
     (config_dir / "consents" / "2026-001.yaml").write_text(
         f"""
 id: 2026-001
+client_slug: commune-exemple
 client_name: Commune d'Exemple
 signatory: {{name: Camille Exemple, role: Syndic}}
 signed_on: {TODAY - timedelta(days=60)}
@@ -165,3 +167,17 @@ def test_starting_the_tool_prints_nothing_by_itself() -> None:
         [sys.executable, "-c", "import sentinelle.cli"], capture_output=True, text=True, check=True
     )
     assert (result.stdout, result.stderr) == ("", "")
+
+
+def test_a_checked_domain_cannot_send_control_codes_to_the_terminal(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    class HostileResolver(FakeResolver):
+        def txt(self, name: str) -> list[str]:
+            raise DnsError("\x1b[2K\x1b[1Afake\nline")
+
+    monkeypatch.setattr(cli, "build_context", lambda _: CheckContext(HostileResolver(), FakeHttp()))
+    # color=True: otherwise click removes the codes because the output is not a terminal.
+    result = CliRunner().invoke(cli.app, ["run", "--config-dir", str(config_dir)], color=True)
+    assert "\\x1b[2K\\x1b[1Afake\\nline" in result.output
+    assert "\x1b" not in result.output

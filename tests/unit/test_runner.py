@@ -64,3 +64,31 @@ def test_a_domain_that_does_not_exist_is_an_error_not_a_list_of_findings() -> No
 def test_an_unreachable_dns_marks_every_check_as_failed() -> None:
     outcomes = run(org("a.ch"), FakeResolver(failing=["a.ch"]))
     assert {o.status for o in outcomes} == {OutcomeStatus.ERROR}
+
+
+def test_slow_dns_cannot_hold_one_check_for_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [0.0]
+
+    class SlowResolver(FakeResolver):
+        def txt(self, name: str) -> list[str]:
+            now[0] += 9
+            return ["v=spf1 " + " ".join(f"include:{i}.{name}" for i in range(9))]
+
+    monkeypatch.setattr("time.monotonic", lambda: now[0])
+    outcomes = {o.check: o for o in run(org("a.ch"), SlowResolver())}
+    assert outcomes["email.spf"].status is OutcomeStatus.ERROR
+    assert "too long" in str(outcomes["email.spf"].error)
+    # Each check gets its own time: the next ones still run.
+    assert outcomes["email.dmarc"].status is OutcomeStatus.FINDINGS
+
+
+def test_control_characters_never_reach_the_log(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def buggy(domain: str, context: CheckContext) -> list[Finding]:
+        raise RuntimeError("\x1b[2Kboom")
+
+    monkeypatch.setitem(runner.DOMAIN_CHECKS, "email.mx", buggy)
+    run(org("a.ch"), FakeResolver())
+    assert "boom" in caplog.text
+    assert "\x1b" not in caplog.text

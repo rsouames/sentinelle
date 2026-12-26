@@ -53,3 +53,30 @@ def test_certificate_failures_are_distinguished() -> None:
 
     with pytest.raises(HttpCertificateError):
         client(handler).get("https://example.ch/")
+
+
+def test_refuses_compressed_replies() -> None:
+    # A few hundred bytes can expand to gigabytes.
+    handler = lambda _: httpx.Response(  # noqa: E731
+        200, headers={"content-encoding": "gzip"}, stream=httpx.ByteStream(b"never decoded")
+    )
+    with pytest.raises(HttpError, match="compressed"):
+        client(handler).get("https://example.ch/")
+
+
+def test_asks_for_uncompressed_replies() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200)
+
+    client(handler).get("https://example.ch/")
+    assert seen[0].headers["accept-encoding"] == "identity"
+
+
+def test_real_connections_go_through_the_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")  # a proxy would bypass the guard
+    monkeypatch.setattr("sentinelle.net.guarded.resolve", lambda host, port: ["127.0.0.1"])
+    with pytest.raises(HttpError, match="public"):
+        HttpClient().get("https://example.ch/")

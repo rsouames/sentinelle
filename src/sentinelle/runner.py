@@ -1,17 +1,22 @@
 """Runs the passive checks for one organisation."""
 
 import logging
+import traceback
 from collections.abc import Callable
+from dataclasses import replace
 
 from sentinelle.checks import email
 from sentinelle.checks.context import CheckContext
 from sentinelle.checks.dnssec import check_dnssec
 from sentinelle.config import Organisation
 from sentinelle.models import CheckOutcome, Finding
-from sentinelle.net.dns import DnsError
+from sentinelle.net.dns import DeadlineResolver, DnsError
 from sentinelle.net.http import HttpError
+from sentinelle.text import printable
 
 logger = logging.getLogger(__name__)
+
+_DNS_SECONDS_PER_CHECK = 60.0
 
 type DomainCheck = Callable[[str, CheckContext], list[Finding]]
 
@@ -47,10 +52,12 @@ def _run_domain_checks(domain: str, context: CheckContext) -> list[CheckOutcome]
 
 
 def _run_one(name: str, check: DomainCheck, domain: str, context: CheckContext) -> CheckOutcome:
+    context = replace(context, resolver=DeadlineResolver(context.resolver, _DNS_SECONDS_PER_CHECK))
     try:
         return CheckOutcome.completed(name, domain, check(domain, context))
     except (DnsError, HttpError) as exc:
         return CheckOutcome.failed(name, domain, str(exc))
     except Exception as exc:  # unattended run: one bug must not hide the other results
-        logger.exception("check %s crashed on %s", name, domain)
+        details = printable(traceback.format_exc(), keep_newlines=True)
+        logger.error("check %s crashed on %s\n%s", name, domain, details)
         return CheckOutcome.failed(name, domain, f"internal error: {type(exc).__name__}: {exc}")

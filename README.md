@@ -12,7 +12,7 @@ For each domain, using DNS lookups and one HTTPS GET (the MTA-STS policy file):
 
 | Area | Checks |
 |---|---|
-| SPF | presence, syntax, broken includes, DNS lookup count, `all` qualifier |
+| SPF | presence, syntax, broken includes, DNS lookup count, `all` qualifier, ranges so wide that they authorise much of the internet |
 | DMARC | presence, validity, policy, `pct`, `sp`, `rua`, inheritance from the parent domain |
 | DKIM | key size, for a short list of common selectors |
 | Transport | MTA-STS record and policy file, TLS-RPT record |
@@ -44,6 +44,16 @@ alert email, and port exposure checks for clients who signed a consent.
 3. The test suite cannot reach the network: sockets are disabled.
 
 A client can only consent for systems it operates, not for those of its web or mail host.
+
+## Hostile servers and records
+
+The systems being checked are not trusted:
+
+- HTTPS requests only go to public addresses, have 20 seconds in total and refuse compressed
+  replies. Proxy settings (`HTTPS_PROXY`) are ignored, because a proxy would bypass these limits.
+- The DNS lookups of one check stop after about a minute.
+- Control characters are printed as escapes, so a DNS record cannot forge the output.
+- Configuration files with repeated keys or YAML aliases are refused.
 
 ## Usage
 

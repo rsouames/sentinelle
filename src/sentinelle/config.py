@@ -12,6 +12,25 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 _LABEL = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)")
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """Refuses YAML whose meaning is easy to miss, or that expands to a huge document."""
+
+    def compose_node(self, parent: yaml.Node | None, index: Any) -> yaml.Node | None:
+        if self.check_event(yaml.AliasEvent):
+            mark = self.peek_event().start_mark  # type: ignore[no-untyped-call]
+            raise yaml.YAMLError(f"a YAML alias is not allowed{mark}")
+        return super().compose_node(parent, index)
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen: set[Any] = set()
+        for key_node, _ in node.value:
+            key = (key_node.tag, str(key_node.value))
+            if key in seen:  # PyYAML would silently keep the last value
+                raise yaml.YAMLError(f"repeated key {key_node.value!r}{key_node.start_mark}")
+            seen.add(key)
+        return super().construct_mapping(node, deep)
+
+
 class ConfigError(Exception):
     """A configuration file is missing or invalid. The message is meant for the operator."""
 
@@ -52,8 +71,11 @@ class Organisation(StrictModel):
 def read_yaml(path: Path) -> Any:
     """Read a YAML file, turning every failure into a ``ConfigError`` that names the file."""
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        # A subclass of SafeLoader: it cannot create arbitrary objects either.
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_StrictLoader)  # noqa: S506
+    except RecursionError as exc:
+        raise ConfigError(f"cannot read {path}: nested too deeply") from exc
+    except (OSError, ValueError, yaml.YAMLError) as exc:  # ValueError: e.g. 2026-13-45
         raise ConfigError(f"cannot read {path}: {exc}") from exc
 
 

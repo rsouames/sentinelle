@@ -122,3 +122,60 @@ def test_does_not_follow_targets_that_contain_macros() -> None:
 def test_an_include_loop_terminates_and_exceeds_the_limit() -> None:
     lookups, _, _ = evaluate("v=spf1 include:a.example -all", a_example="v=spf1 include:a.example")
     assert lookups > 10
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [
+        "ip4:0.0.0.0/0",
+        "ip4:0.0.0.0/1 ip4:128.0.0.0/1",
+        " ".join(f"ip4:20.{i}.0.0/16" for i in range(256)),
+        "ip6:::/0",
+        "a/0",
+        "mx:x.ch//0",
+        "include:open.example",
+        "include:nested.example",
+        "include:wide.example",
+    ],
+)
+def test_reports_terms_that_authorise_a_large_part_of_the_internet(terms: str) -> None:
+    zones = {
+        "open.example": ["v=spf1 +all"],
+        "nested.example": ["v=spf1 include:open.example -all"],
+        "wide.example": ["v=spf1 ip4:0.0.0.0/0 -all"],
+    }
+    result = evaluate_spf(parse_spf(f"v=spf1 {terms} -all"), lambda name: zones.get(name, []))
+    assert result.too_permissive
+
+
+@pytest.mark.parametrize(
+    "terms",
+    [
+        "ip4:40.92.0.0/15 ip4:40.107.0.0/16 ip4:52.100.0.0/14 ip6:2a01:111:f400::/48 mx/24 a",
+        "ip4:20.0.0.0/9 ip4:20.0.0.0/9",  # the same range twice is counted once
+        "-ip4:0.0.0.0/0",
+        "?include:open.example",
+        "~include:open.example",
+        "include:soft.example",
+    ],
+)
+def test_ordinary_ranges_and_terms_that_do_not_authorise_are_fine(terms: str) -> None:
+    zones = {"open.example": ["v=spf1 +all"], "soft.example": ["v=spf1 mx ~all"]}
+    result = evaluate_spf(parse_spf(f"v=spf1 {terms} -all"), lambda name: zones.get(name, []))
+    assert result.too_permissive == ()
+
+
+@pytest.mark.parametrize(
+    "term",
+    [
+        "ip4:192.0.2.0/255.255.255.0",
+        "ip4:192.0.2.0/0.0.0.255",
+        "ip6:fe80::1%eth0",
+        "a/٢٤",
+        "a:exa\x07mple.ch",
+        "include:\x1b[2K.example",
+    ],
+)
+def test_rejects_forms_that_only_python_would_accept(term: str) -> None:
+    with pytest.raises(SpfSyntaxError):
+        parse_spf(f"v=spf1 {term} -all")

@@ -12,6 +12,7 @@ mapping:
   email.spf.broken_include: [PR.DS]
   email.spf.too_many_lookups: [PR.DS]
   email.spf.all_pass: [PR.DS]
+  email.spf.too_permissive: [PR.DS]
   email.spf.all_weak: [PR.DS]
   email.spf.softfail: [PR.DS]
   email.spf.ptr: [PR.PS]

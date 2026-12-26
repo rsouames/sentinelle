@@ -27,6 +27,7 @@ TODAY = date(2027, 1, 15)
 def consent_data(**overrides: Any) -> dict[str, Any]:
     data: dict[str, Any] = {
         "id": "2026-001",
+        "client_slug": "commune-exemple",
         "client_name": "Commune d'Exemple",
         "signatory": {"name": "Camille Exemple", "role": "Syndic"},
         "signed_on": date(2026, 11, 30),
@@ -166,6 +167,7 @@ def test_rejects_a_consent_valid_before_its_signature() -> None:
 
 CONSENT_YAML = """
 id: 2026-001
+client_slug: commune-exemple
 client_name: Commune d'Exemple
 signatory: {name: Camille Exemple, role: Syndic}
 signed_on: 2026-11-30
@@ -198,3 +200,47 @@ def test_an_invalid_record_is_an_error_naming_the_file(tmp_path: Path) -> None:
     (tmp_path / "bad.yaml").write_text("id: 2026-001\n", encoding="utf-8")
     with pytest.raises(ConfigError, match=r"bad\.yaml"):
         load_consents(tmp_path)
+
+
+def test_an_approved_target_cannot_be_changed_afterwards() -> None:
+    target = make_guard().authorize(IN_SCOPE, 3389)
+    with pytest.raises(ConsentError, match="changed"):
+        target.port = 22
+    with pytest.raises(ConsentError, match="changed"):
+        del target.ip
+    assert (str(target.ip), target.port) == (IN_SCOPE, 3389)
+
+
+def test_refuses_a_consent_given_for_another_organisation_with_the_same_name() -> None:
+    with pytest.raises(ConsentError, match="autre-commune"):
+        make_guard(client_slug="autre-commune").authorize(IN_SCOPE, 3389)
+
+
+def test_rejects_a_consent_longer_than_two_years() -> None:
+    assert ConsentRecord.model_validate(consent_data(expires_on=date(2028, 12, 1)))
+    with pytest.raises(ValueError, match="two years"):
+        ConsentRecord.model_validate(consent_data(expires_on=date(2028, 12, 2)))
+
+
+@pytest.mark.parametrize(
+    "digest", ["0" * 64, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]
+)
+def test_rejects_the_hash_of_no_document(digest: str) -> None:
+    with pytest.raises(ValueError, match="placeholder"):
+        ConsentRecord.model_validate(consent_data(document_sha256=digest))
+
+
+def test_rejects_a_scope_with_too_many_networks() -> None:
+    def scope(count: int) -> dict[str, Any]:
+        return {"checks": ["ports"], "ips": [f"8.8.{i}.0/24" for i in range(count)]}
+
+    assert ConsentRecord.model_validate(consent_data(scope=scope(16)))
+    with pytest.raises(ValueError, match="16"):
+        ConsentRecord.model_validate(consent_data(scope=scope(17)))
+
+
+@pytest.mark.parametrize("ip", ["64:ff9b::a00:5", "2002:a00:5::1", "::10.0.0.5", "fec0::1"])
+def test_refuses_ipv6_addresses_that_embed_or_hide_a_private_one(ip: str) -> None:
+    guard = make_guard(scope={"checks": ["ports"], "ips": [ip]})
+    with pytest.raises(ConsentError, match="public"):
+        guard.authorize(ip, 3389)

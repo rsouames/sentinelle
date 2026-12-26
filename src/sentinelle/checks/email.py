@@ -56,6 +56,15 @@ def check_spf(domain: str, context: CheckContext) -> list[Finding]:
                 "email.spf.too_many_lookups", domain, record=text, lookups=evaluation.lookups
             )
         )
+    if evaluation.too_permissive:
+        findings.append(
+            make_finding(
+                "email.spf.too_permissive",
+                domain,
+                record=text,
+                terms=list(evaluation.too_permissive),
+            )
+        )
     match evaluation.all_qualifier:
         case "+":
             findings.append(make_finding("email.spf.all_pass", domain, record=text))
