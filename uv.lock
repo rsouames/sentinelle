@@ -540,6 +540,7 @@ name = "sentinelle"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "dnspython", extra = ["dnssec"] },
     { name = "httpx" },
     { name = "idna" },
@@ -561,6 +562,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=44" },
     { name = "dnspython", extras = ["dnssec"], specifier = ">=2.7" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "idna", specifier = ">=3.22" },

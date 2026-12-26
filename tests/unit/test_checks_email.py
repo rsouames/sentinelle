@@ -9,7 +9,7 @@ from sentinelle.checks.context import CheckContext
 from sentinelle.models import Finding, Severity
 from sentinelle.net.dns import DnsError
 from sentinelle.net.http import HttpCertificateError, HttpError, HttpResponse
-from tests.fakes import FakeHttp, FakeResolver
+from tests.fakes import FakeHttp, FakeResolver, FakeTls
 
 DOMAIN = "example.ch"
 MX = {DOMAIN: ["mail.example.ch"]}
@@ -23,11 +23,11 @@ def ids(findings: list[Finding]) -> list[str]:
 
 
 def test_mx_present_is_fine() -> None:
-    assert email.check_mx(DOMAIN, CheckContext(FakeResolver(mx=MX), FakeHttp())) == []
+    assert email.check_mx(DOMAIN, CheckContext(FakeResolver(mx=MX), FakeHttp(), FakeTls())) == []
 
 
 def test_mx_absent_is_reported_as_information() -> None:
-    (finding,) = email.check_mx(DOMAIN, CheckContext(FakeResolver(), FakeHttp()))
+    (finding,) = email.check_mx(DOMAIN, CheckContext(FakeResolver(), FakeHttp(), FakeTls()))
     assert (finding.check_id, finding.severity) == ("email.mx.none", Severity.INFO)
 
 
@@ -37,7 +37,7 @@ def test_mx_absent_is_reported_as_information() -> None:
 def spf(*records: str, **zones: str) -> list[Finding]:
     txt: dict[str, list[str]] = {DOMAIN: list(records)}
     txt |= {name.replace("_", "."): [text] for name, text in zones.items()}
-    return email.check_spf(DOMAIN, CheckContext(FakeResolver(txt=txt), FakeHttp()))
+    return email.check_spf(DOMAIN, CheckContext(FakeResolver(txt=txt), FakeHttp(), FakeTls()))
 
 
 @pytest.mark.parametrize(
@@ -76,14 +76,14 @@ def test_spf_evidence_shows_the_record_to_the_it_provider() -> None:
 def test_spf_does_not_hide_a_dns_failure_in_an_include() -> None:
     resolver = FakeResolver(txt={DOMAIN: ["v=spf1 include:a.ch -all"]}, failing=["a.ch"])
     with pytest.raises(DnsError):
-        email.check_spf(DOMAIN, CheckContext(resolver, FakeHttp()))
+        email.check_spf(DOMAIN, CheckContext(resolver, FakeHttp(), FakeTls()))
 
 
 # --- DMARC
 
 
 def dmarc(txt: dict[str, list[str]], domain: str = DOMAIN) -> list[Finding]:
-    return email.check_dmarc(domain, CheckContext(FakeResolver(txt=txt), FakeHttp()))
+    return email.check_dmarc(domain, CheckContext(FakeResolver(txt=txt), FakeHttp(), FakeTls()))
 
 
 RUA = "rua=mailto:d@example.ch"
@@ -129,7 +129,9 @@ def dkim_record(bits: int) -> str:
 
 
 def dkim(txt: dict[str, list[str]], mx: dict[str, list[str]] = MX) -> list[Finding]:
-    return email.check_dkim(DOMAIN, CheckContext(FakeResolver(txt=txt, mx=mx), FakeHttp()))
+    return email.check_dkim(
+        DOMAIN, CheckContext(FakeResolver(txt=txt, mx=mx), FakeHttp(), FakeTls())
+    )
 
 
 def test_dkim_with_a_strong_key_is_fine() -> None:
@@ -178,7 +180,7 @@ def mta_sts(
         addresses=[f"mta-sts.{DOMAIN}"] if has_host else [],
     )
     http = FakeHttp({POLICY_URL: page} if page else {})
-    return email.check_mta_sts(DOMAIN, CheckContext(resolver, http))
+    return email.check_mta_sts(DOMAIN, CheckContext(resolver, http, FakeTls()))
 
 
 def policy(text: str) -> HttpResponse:
@@ -239,7 +241,7 @@ def test_mta_sts_is_not_expected_from_a_domain_without_mail() -> None:
 
 def tls_rpt(records: list[str], mx: dict[str, list[str]] = MX) -> list[Finding]:
     resolver = FakeResolver(txt={f"_smtp._tls.{DOMAIN}": records}, mx=mx)
-    return email.check_tls_rpt(DOMAIN, CheckContext(resolver, FakeHttp()))
+    return email.check_tls_rpt(DOMAIN, CheckContext(resolver, FakeHttp(), FakeTls()))
 
 
 def test_tls_rpt() -> None:

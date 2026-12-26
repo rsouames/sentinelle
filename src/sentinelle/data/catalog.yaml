@@ -263,3 +263,120 @@ dns.dnssec.broken:
   fix: >-
     Comparer le DS publié par le registrar avec la KSK de la zone et vérifier l'expiration des
     RRSIG. Cause fréquente : changement d'hébergeur DNS sans retrait préalable du DS.
+
+web.tls.expired:
+  severity: high
+  title: Le certificat de votre site web a expiré
+  explanation: >-
+    Le certificat prouve aux visiteurs qu'ils sont bien sur votre site et permet de chiffrer les
+    échanges. Il n'est plus valable : les navigateurs affichent un avertissement à la place du site,
+    et les habitants risquent de s'habituer à ignorer ce genre d'alerte.
+  fix: >-
+    Renouveler et installer le certificat, puis automatiser le renouvellement (ACME). S'il a déjà
+    été renouvelé, recharger le serveur web, qui utilise peut-être encore l'ancien fichier.
+
+web.tls.expires_soon:
+  severity: medium
+  title: Le certificat de votre site web expire bientôt
+  explanation: >-
+    Le certificat de votre site arrive à échéance et n'a pas encore été renouvelé. Sans
+    intervention, les navigateurs afficheront un avertissement à la place du site.
+  fix: >-
+    Vérifier que le renouvellement automatique (ACME) fonctionne, ou commander et installer le
+    nouveau certificat avant la date indiquée.
+
+web.tls.wrong_name:
+  severity: high
+  title: Le certificat de votre site web est établi pour un autre nom
+  explanation: >-
+    Le site présente un certificat qui ne correspond pas à son adresse. Les navigateurs affichent
+    un avertissement, comme si quelqu'un se faisait passer pour vous.
+  fix: >-
+    Émettre un certificat dont le champ « Subject Alternative Name » contient ce nom d'hôte, avec
+    et sans « www » si les deux adresses existent, ou corriger l'hôte virtuel (SNI). Si l'adresse
+    ne sert pas, supprimer son enregistrement DNS.
+
+web.tls.untrusted:
+  severity: high
+  title: Le certificat de votre site web n'est pas reconnu
+  explanation: >-
+    Les navigateurs ne peuvent pas vérifier qui a délivré le certificat de votre site, ou celui-ci
+    n'est pas encore valable. Une partie des visiteurs voit un avertissement au lieu du site.
+  fix: >-
+    Installer la chaîne complète (« fullchain »), certificat intermédiaire à jour compris, et
+    remplacer un éventuel certificat autosigné par celui d'une autorité reconnue. Contrôler aussi
+    la date de début de validité.
+
+web.tls.old_protocol:
+  severity: high
+  title: Votre site web n'accepte qu'un chiffrement dépassé
+  explanation: >-
+    Le site chiffre les échanges avec une méthode ancienne et abandonnée. Les navigateurs récents
+    refusent de l'ouvrir, et les données des visiteurs sont moins bien protégées.
+  fix: >-
+    Activer TLS 1.2 et TLS 1.3 sur le serveur ou le répartiteur de charge, puis désactiver
+    TLS 1.0 et 1.1. Une mise à jour du système est souvent nécessaire.
+
+web.hsts.missing:
+  severity: medium
+  title: Votre site web n'impose pas la connexion chiffrée (HSTS)
+  explanation: >-
+    Rien n'indique aux navigateurs de toujours utiliser la connexion chiffrée. Sur un réseau
+    Wi-Fi public, un attaquant pourrait détourner la première connexion d'un visiteur vers une
+    copie non protégée du site.
+  fix: >-
+    Envoyer sur toutes les réponses HTTPS l'en-tête « Strict-Transport-Security:
+    max-age=31536000 ». Commencer par une durée courte, et n'ajouter « includeSubDomains » que si
+    tous les sous-domaines fonctionnent en HTTPS.
+
+web.hsts.short:
+  severity: medium
+  title: Votre site web n'impose la connexion chiffrée que pour une courte durée (HSTS)
+  explanation: >-
+    Les navigateurs doivent utiliser la connexion chiffrée, mais ils oublient vite cette règle.
+    Une personne qui visite rarement votre site n'est donc presque pas protégée.
+  fix: >-
+    Augmenter « max-age » dans l'en-tête Strict-Transport-Security : au moins 15552000 (180
+    jours), de préférence 31536000 (un an).
+
+web.headers.csp:
+  severity: low
+  title: Votre site web ne limite pas les scripts qu'il peut exécuter (CSP)
+  explanation: >-
+    Si un attaquant parvient à glisser du code dans une page de votre site, rien n'empêche les
+    navigateurs de l'exécuter. Il pourrait par exemple copier ce que les visiteurs saisissent
+    dans un formulaire.
+  fix: >-
+    Définir un en-tête Content-Security-Policy avec au moins « default-src » ou « script-src ».
+    Le tester d'abord avec Content-Security-Policy-Report-Only pour ne pas bloquer le site.
+
+web.headers.framing:
+  severity: low
+  title: Votre site web peut être affiché à l'intérieur d'un autre site
+  explanation: >-
+    Un site malveillant peut afficher vos pages dans les siennes et amener un visiteur à cliquer,
+    sans le savoir, sur un bouton de votre site.
+  fix: >-
+    Envoyer l'en-tête « Content-Security-Policy: frame-ancestors 'self' » (à ajouter à la CSP
+    existante) ou, à défaut, « X-Frame-Options: SAMEORIGIN ». Lister les sites partenaires qui
+    intègrent légitimement des pages.
+
+web.headers.nosniff:
+  severity: low
+  title: Votre site web laisse les navigateurs deviner le type des fichiers
+  explanation: >-
+    Un fichier déposé sur votre site, par exemple une fausse image, pourrait être interprété comme
+    un programme par le navigateur d'un visiteur.
+  fix: >-
+    Envoyer l'en-tête « X-Content-Type-Options: nosniff » sur toutes les réponses, après avoir
+    vérifié que le Content-Type des scripts et des feuilles de style est correct.
+
+web.headers.referrer_policy:
+  severity: info
+  title: Votre site web ne limite pas les informations transmises aux autres sites
+  explanation: >-
+    Lorsqu'un visiteur suit un lien vers un autre site, celui-ci peut recevoir l'adresse de la page
+    d'où il vient. Les navigateurs récents la raccourcissent déjà si le site ne demande rien.
+  fix: >-
+    Envoyer l'en-tête « Referrer-Policy: strict-origin-when-cross-origin », ou une valeur plus
+    stricte.
