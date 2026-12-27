@@ -2,9 +2,11 @@
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import typer
 
@@ -12,7 +14,9 @@ from sentinelle.catalog import CATALOG
 from sentinelle.checks.context import CheckContext
 from sentinelle.config import ConfigError, Organisation, load_organisations
 from sentinelle.consent import ConsentError, ScopeGuard, load_consents
-from sentinelle.models import CheckOutcome, OutcomeStatus
+from sentinelle.diff import Diff, compare
+from sentinelle.history import History, HistoryError
+from sentinelle.models import CheckOutcome, Finding, OutcomeStatus, Severity
 from sentinelle.net.dns import DnspythonResolver
 from sentinelle.net.http import HttpClient
 from sentinelle.net.tls import TlsClient
@@ -28,6 +32,12 @@ ConfigDir = Annotated[
     ),
 ]
 DEFAULT_CONFIG_DIR = Path("/etc/sentinelle")
+DataDir = Annotated[
+    Path,
+    typer.Option(envvar="SENTINELLE_DATA_DIR", help="Directory where past results are kept."),
+]
+DEFAULT_DATA_DIR = Path("/var/lib/sentinelle")
+_ZONE = ZoneInfo("Europe/Zurich")
 
 
 @app.callback()
@@ -60,8 +70,12 @@ def _select(organisations: tuple[Organisation, ...], slug: str) -> Organisation:
 def run(
     org: Annotated[str | None, typer.Option(help="Only check this organisation (slug).")] = None,
     config_dir: ConfigDir = DEFAULT_CONFIG_DIR,
+    data_dir: DataDir = DEFAULT_DATA_DIR,
+    save: Annotated[
+        bool, typer.Option("--save/--no-save", help="Keep the results for the next comparison.")
+    ] = True,
 ) -> None:
-    """Run the passive checks and print the findings.
+    """Run the passive checks and print what changed, then every finding.
 
     Exit code: 0 when every check ran, 1 when some could not, 2 for a configuration error.
     """
@@ -72,12 +86,49 @@ def run(
     servers = os.environ.get("SENTINELLE_NAMESERVERS", "")
     context = build_context([server.strip() for server in servers.split(",") if server.strip()])
     incomplete = False
-    for organisation in organisations:
-        outcomes = run_passive_checks(organisation, context)
-        _print_outcomes(organisation, outcomes)
-        incomplete |= any(outcome.status is OutcomeStatus.ERROR for outcome in outcomes)
+    with _open_history(data_dir, read_only=not save) as history:
+        with _config_errors():  # before any check, so that no result is lost
+            pasts = {org.slug: history.latest(org.slug) for org in organisations}
+        for organisation in organisations:
+            started_at = datetime.now(UTC)
+            outcomes = run_passive_checks(organisation, context)
+            typer.echo()
+            _echo(organisation.name)
+            _print_diff(compare(pasts[organisation.slug], outcomes))
+            _print_outcomes(outcomes)
+            incomplete |= any(outcome.status is OutcomeStatus.ERROR for outcome in outcomes)
+            if save:
+                try:
+                    history.save(organisation.slug, started_at, outcomes)
+                    history.prune(organisation.slug, started_at)
+                except HistoryError as exc:
+                    incomplete = True
+                    typer.echo(printable(f"  results not saved: {exc}"), err=True)
     if incomplete:
         raise typer.Exit(1)
+
+
+@contextmanager
+def _open_history(data_dir: Path, *, read_only: bool) -> Iterator[History]:
+    with ExitStack() as stack:
+        with _config_errors():
+            try:
+                history = stack.enter_context(History.open(data_dir, read_only=read_only))
+            except HistoryError as exc:
+                hint = "choose another folder with --data-dir, or use --no-save"
+                raise ConfigError(f"{exc} ({hint})") from exc
+        yield history
+
+
+def _date(moment: datetime) -> str:
+    return moment.astimezone(_ZONE).strftime("%d.%m.%Y %H:%M")
+
+
+def _describe(finding: Finding) -> str:
+    # A past finding may come from a version that had other checks.
+    entry = CATALOG.get(finding.check_id)
+    title = "" if entry is None else f"{entry.title} "
+    return f"[{finding.severity.name}] {finding.target}: {title}({finding.check_id})"
 
 
 def _echo(line: str) -> None:
@@ -85,18 +136,53 @@ def _echo(line: str) -> None:
     typer.echo(printable(line))
 
 
-def _print_outcomes(organisation: Organisation, outcomes: list[CheckOutcome]) -> None:
-    typer.echo()
-    _echo(organisation.name)
+def _print_diff(diff: Diff) -> None:
+    if diff.compared_with is None:
+        typer.echo("  first run: nothing to compare with yet")
+        return
+    typer.echo(f"  compared with {_date(diff.compared_with)}:")
+    for change in diff.changes:
+        before = "" if change.previous is None else f" (was {change.previous.name})"
+        _echo(f"    {change.kind.upper():<9} {_describe(change.finding)}{before}")
+    for target in diff.dropped:
+        _echo(f"    no longer checked: {target}")
+    counts = f"{len(diff.changes)} changed, {diff.unchanged} unchanged"
+    if diff.first_seen:
+        counts += f", {diff.first_seen} from checks that had never succeeded before"
+    typer.echo(f"    {counts}, {diff.not_checked} not checked")
+    typer.echo("  all findings:")
+
+
+def _print_outcomes(outcomes: list[CheckOutcome]) -> None:
     findings = [finding for outcome in outcomes for finding in outcome.findings]
     for finding in sorted(findings, key=lambda finding: -finding.severity):
-        title = CATALOG[finding.check_id].title
-        _echo(f"  [{finding.severity.name}] {finding.target}: {title} ({finding.check_id})")
+        _echo(f"  {_describe(finding)}")
     for outcome in outcomes:
         if outcome.status is OutcomeStatus.ERROR:
             _echo(f"  not checked: {outcome.check} on {outcome.target}: {outcome.error}")
     if not findings:
         typer.echo("  no findings")
+
+
+@app.command("history")
+def show_history(
+    org: Annotated[str, typer.Argument(help="Slug of the organisation.")],
+    config_dir: ConfigDir = DEFAULT_CONFIG_DIR,
+    data_dir: DataDir = DEFAULT_DATA_DIR,
+) -> None:
+    """List the past runs of one organisation, latest first."""
+    with _config_errors():
+        organisation = _select(load_organisations(config_dir / "orgs.yaml"), org)
+        with History.open(data_dir, read_only=True) as history:
+            runs = history.runs(organisation.slug)
+    _echo(organisation.name)
+    for run in runs:
+        counts = [f"{run.findings[s]} {s.name}" for s in reversed(Severity) if s in run.findings]
+        if run.not_checked:
+            counts.append(f"{run.not_checked} not checked")
+        typer.echo(f"  {_date(run.started_at)}  {', '.join(counts) or 'no findings'}")
+    if not runs:
+        typer.echo("  no runs saved yet")
 
 
 @app.command("check-consent")

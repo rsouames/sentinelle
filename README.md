@@ -29,8 +29,18 @@ website: otherwise every run reports it as "not checked".
 
 ## Planned
 
-Run history with diff, French HTML/PDF report, alert email, and port exposure checks for clients
-who signed a consent.
+French HTML/PDF report, alert email, and port exposure checks for clients who signed a consent.
+
+## What changed since last time
+
+Each `run` is saved and compared with the past. It prints the changes first, then every finding:
+
+- Each check is compared with its own last success. A check that fails changes nothing: its problems
+  stay open until it succeeds again and no longer finds them.
+- `REPLACED` means that a problem is gone but that the same check found one at least as serious.
+- The first success of a check is a starting point: its findings are not called new.
+- Runs are deleted after two years, except those that the next comparison needs.
+- Organisations are recognised by their `slug`. Changing it starts a new history.
 
 ## What it does not do
 
@@ -67,6 +77,8 @@ The systems being checked are not trusted:
 - The DNS lookups of one check stop after about a minute.
 - Control characters are printed as escapes, so a DNS record cannot forge the output.
 - Configuration files with repeated keys or YAML aliases are refused.
+- In the history, every value is a bound SQL parameter and every SQL text is a constant. A test
+  reads the source to enforce it.
 
 ## Usage
 
@@ -76,6 +88,8 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run sentinelle run --config-dir /etc/sentinelle             # all organisations
 uv run sentinelle run --org commune-exemple                    # only one
+uv run sentinelle run --no-save                                # compare, but do not keep
+uv run sentinelle history commune-exemple                      # past runs
 uv run sentinelle check-consent commune-exemple --config-dir examples
 ```
 
@@ -85,9 +99,13 @@ is not a public one.
 The configuration directory holds `orgs.yaml` and `consents/*.yaml`; see [`examples/`](examples/).
 It contains client data, so keep it out of this repository.
 
+The results are kept in `history.sqlite3`, in the data directory. Only its owner can read it. The
+account that runs `sentinelle` must be able to write there.
+
 | Variable | Purpose | Default |
 |---|---|---|
 | `SENTINELLE_CONFIG_DIR` | configuration directory | `/etc/sentinelle` |
+| `SENTINELLE_DATA_DIR` | directory for past results | `/var/lib/sentinelle` |
 | `SENTINELLE_NAMESERVERS` | comma-separated DNS resolver addresses; must support DNSSEC | system resolvers |
 
 ## Development
