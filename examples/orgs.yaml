@@ -7,6 +7,7 @@
   ips: [203.0.113.10]                # only used by active checks
   contact_email: secretariat@commune.example
   consent_ref: 2026-001              # without it, no active check ever runs
+  attention: À l'attention du secrétariat   # optional: second line of the address in the report
 
 - slug: eaux-exemple
   name: Service des eaux d'Exemple

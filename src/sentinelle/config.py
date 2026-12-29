@@ -66,6 +66,7 @@ class Organisation(StrictModel):
     ips: tuple[IPv4Address | IPv6Address, ...] = ()
     contact_email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     consent_ref: str | None = None
+    attention: str | None = Field(default=None, min_length=1)  # under the name, in the report
 
 
 def read_yaml(path: Path) -> Any:

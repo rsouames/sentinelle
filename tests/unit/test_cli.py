@@ -306,3 +306,71 @@ def test_a_run_deletes_the_results_that_are_too_old(
     run_once(monkeypatch, config_dir, GOOD)
     with History.open(data_dir, read_only=True) as past:
         assert [run.started_at.year > 2020 for run in past.runs("commune-exemple")] == [True]
+
+
+# --- report ---------------------------------------------------------------------------------------
+
+
+def make_report(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path, *options: str
+) -> tuple[int, str, Path]:
+    (config_dir / "report.yaml").write_text("name: Camille Exemple\nlines: [camille@exemple.ch]\n")
+    output = config_dir / "rapport.pdf"
+    args = ("--config-dir", str(config_dir), "--output", str(output), *options)
+    code, text = invoke(monkeypatch, FakeResolver(), "report", "commune-exemple", *args)
+    return code, text, output
+
+
+def test_report_writes_a_private_pdf_and_never_replaces_one(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path
+) -> None:
+    run_once(monkeypatch, config_dir, NO_SPF)
+    (config_dir / "intro.txt").write_text("Bonne année.", encoding="utf-8")
+    intro = ("--intro", str(config_dir / "intro.txt"))
+    code, text, output = make_report(monkeypatch, config_dir, *intro)
+    assert (code, output.read_bytes()[:5]) == (0, b"%PDF-"), text
+    assert output.stat().st_mode & 0o777 == 0o600
+    before = output.read_bytes()
+    code, text, _ = make_report(monkeypatch, config_dir)
+    assert (code, "exists" in text) == (2, True)
+    assert output.read_bytes() == before
+
+
+def test_report_needs_a_saved_run(monkeypatch: pytest.MonkeyPatch, config_dir: Path) -> None:
+    code, text, output = make_report(monkeypatch, config_dir)
+    assert (code, "sentinelle run" in text, output.exists()) == (2, True, False)
+
+
+def test_report_since_a_date(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path, data_dir: Path
+) -> None:
+    run_once(monkeypatch, config_dir, NO_SPF)
+    with sqlite3.connect(data_dir / "history.sqlite3") as connection:
+        connection.execute("UPDATE runs SET started_at = '2026-11-27T22:30:00+00:00'")
+    code, text, _ = make_report(monkeypatch, config_dir, "--since", "2026-11-27")
+    assert (code, "no run after" in text) == (2, True)
+    run_once(monkeypatch, config_dir, GOOD)
+    code, text, _ = make_report(monkeypatch, config_dir, "--since", "2026-11-26")
+    assert (code, "no saved run" in text) == (2, True)
+    code, text, output = make_report(monkeypatch, config_dir, "--since", "2026-11-27")
+    assert (code, output.exists()) == (0, True), text
+
+
+@pytest.mark.parametrize("problem", ["sender", "intro", "folder"])
+def test_report_explains_a_missing_file(
+    monkeypatch: pytest.MonkeyPatch, config_dir: Path, problem: str
+) -> None:
+    run_once(monkeypatch, config_dir, GOOD)
+    options = {
+        "sender": ("--config-dir", str(config_dir)),
+        "intro": ("--intro", str(config_dir / "absent.txt")),
+        "folder": ("--output", str(config_dir / "absent" / "r.pdf")),
+    }[problem]
+    if problem == "sender":
+        args = ("report", "commune-exemple", *options, "--output", str(config_dir / "r.pdf"))
+        code, text = invoke(monkeypatch, FakeResolver(), *args)
+    else:
+        code, text, _ = make_report(monkeypatch, config_dir, *options)
+    assert code == 2
+    assert "Configuration error" in text
+    assert "Traceback" not in text

@@ -272,3 +272,42 @@ def test_the_last_run_is_never_deleted(tmp_path: Path) -> None:
         past.save("x", NOW, [CheckOutcome.failed("web.tls", "a.ch", "timeout")])
         past.prune("x", NOW + RETENTION + WEEK)
         assert len(past.runs("x")) == 1
+
+
+# --- state for the report -------------------------------------------------------------------------
+
+
+def test_the_state_joins_the_last_run_with_the_last_successes(tmp_path: Path) -> None:
+    error = CheckOutcome.failed("web.tls", "a.ch", "timeout")
+    never = CheckOutcome.failed("web.hsts", "a.ch", "refused")
+    with History.open(tmp_path) as past:
+        past.save("x", NOW - 2 * WEEK, [outcome("web.tls", "a.ch", "web.tls.x"), outcome("old")])
+        past.save("x", NOW, [error, never, outcome("email.spf")])
+        state = past.state("x")
+    assert state is not None
+    assert state.run_at == NOW
+    tls, hsts, spf = state.checks
+    assert (tls.seen_at, tls.error) == (NOW - 2 * WEEK, "timeout")
+    assert [f.check_id for f in tls.findings] == ["web.tls.x"]
+    assert (hsts.seen_at, hsts.findings, hsts.error) == (None, (), "refused")
+    assert (spf.seen_at, spf.findings, spf.error) == (NOW, (), None)
+
+
+def test_the_state_at_an_earlier_date_ignores_what_came_later(tmp_path: Path) -> None:
+    with History.open(tmp_path) as past:
+        past.save("x", NOW - WEEK, [outcome("web.tls", "a.ch", "web.tls.x")])
+        past.save("x", NOW, [outcome("web.tls", "a.ch")])
+        past.save("y", NOW - 3 * WEEK, [outcome()])
+        earlier = past.state("x", before=NOW)
+        assert earlier is not None
+        assert earlier.run_at == NOW - WEEK
+        assert [f.check_id for f in earlier.checks[0].findings] == ["web.tls.x"]
+        assert past.state("x", before=NOW - WEEK) is None
+        assert past.state("absent") is None
+
+
+@pytest.mark.parametrize("text", HOSTILE)
+def test_the_state_treats_hostile_text_as_data(tmp_path: Path, text: str) -> None:
+    with History.open(tmp_path) as past:
+        past.save("victim", NOW, [outcome("web.tls", "a.ch", "web.tls.x")])
+        assert past.state(text) is None

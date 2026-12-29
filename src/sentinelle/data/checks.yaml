@@ -1,0 +1,32 @@
+# Texts about whole checks, for the report. "name" completes "Nous n'avons pas pu vérifier ...".
+# "in_order" is used when a check found nothing at all to report; without it, nothing is said.
+
+email.mx:
+  name: les serveurs qui reçoivent vos e-mails (MX)
+email.spf:
+  name: la liste des serveurs autorisés à envoyer vos e-mails (SPF)
+  in_order: La liste des serveurs autorisés à envoyer vos e-mails est correcte.
+email.dmarc:
+  name: la protection contre l'usurpation de votre adresse (DMARC)
+  in_order: Les messageries ont pour consigne de refuser les e-mails qui usurpent votre adresse.
+email.dkim:
+  name: la signature de vos e-mails (DKIM)
+  in_order: Une clé de signature suffisamment longue est publiée pour vos e-mails.
+email.mta_sts:
+  name: le chiffrement imposé aux e-mails reçus (MTA-STS)
+  in_order: Le chiffrement des e-mails que vous recevez est imposé.
+email.tls_rpt:
+  name: les rapports sur le chiffrement des e-mails (TLS-RPT)
+  in_order: Les problèmes de chiffrement des e-mails reçus vous sont signalés.
+dns.dnssec:
+  name: la signature de votre nom de domaine (DNSSEC)
+  in_order: Votre nom de domaine est signé, ce qui rend ses réponses difficiles à falsifier.
+web.tls:
+  name: le certificat de votre site web
+  in_order: Le certificat de votre site web est valable et le site accepte un chiffrement récent.
+web.hsts:
+  name: la connexion chiffrée imposée par votre site web (HSTS)
+  in_order: Votre site web impose la connexion chiffrée.
+web.headers:
+  name: les réglages de sécurité des pages de votre site web
+  in_order: Les réglages de sécurité de la page d'accueil de votre site web sont en place.

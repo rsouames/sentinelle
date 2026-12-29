@@ -1,5 +1,6 @@
 # Texts of the findings. "explanation" is written for a commune secretary without technical
-# background; "fix" is written for their IT provider.
+# background; "observed" and "fix" are written for their IT provider. "observed" follows
+# "Constaté :" in the report, and {names} in braces are filled from the evidence of the finding.
 
 email.mx.none:
   severity: info
@@ -8,6 +9,8 @@ email.mx.none:
     Aucun serveur de messagerie n'est déclaré pour ce domaine. C'est normal s'il ne sert qu'au
     site web. Des fraudeurs peuvent toutefois s'en servir comme fausse adresse d'expéditeur : il
     doit donc être protégé comme les autres.
+  observed: >-
+    aucun enregistrement MX.
   fix: >-
     Si le domaine n'envoie ni ne reçoit d'e-mails, publier un MX nul (« 0 . »), le SPF
     « v=spf1 -all » et le DMARC « v=DMARC1; p=reject ».
@@ -19,6 +22,8 @@ email.spf.missing:
     Rien n'indique quels serveurs ont le droit d'envoyer des e-mails en votre nom. Un fraudeur
     peut plus facilement écrire à vos habitants ou à vos fournisseurs en se faisant passer pour
     vous.
+  observed: >-
+    aucun enregistrement TXT ne commence par « v=spf1 ».
   fix: >-
     Recenser les services qui envoient des e-mails pour le domaine, puis publier un seul
     enregistrement TXT, par exemple « v=spf1 include:spf.fournisseur.example -all ».
@@ -29,6 +34,8 @@ email.spf.multiple:
   explanation: >-
     Le domaine publie plusieurs listes de serveurs autorisés alors qu'une seule est permise. Les
     messageries les ignorent alors toutes, et la protection ne fonctionne pas.
+  observed: >-
+    plusieurs enregistrements SPF : {records}.
   fix: >-
     Fusionner les mécanismes dans un seul enregistrement TXT « v=spf1 » et supprimer les autres
     (RFC 7208, section 4.5).
@@ -39,6 +46,8 @@ email.spf.syntax:
   explanation: >-
     La liste des serveurs autorisés à envoyer vos e-mails est mal écrite. Les messageries ne
     peuvent pas la lire, et la protection ne fonctionne pas.
+  observed: >-
+    enregistrement publié : {record}.
   fix: >-
     Corriger le terme signalé dans l'enregistrement TXT. Erreurs fréquentes : « ipv4: » au lieu
     de « ip4: », espace après un signe, valeur manquante après « include: ».
@@ -50,6 +59,8 @@ email.spf.broken_include:
     Votre liste de serveurs autorisés fait référence à un prestataire dont la propre liste est
     absente ou illisible. Cela peut invalider toute la protection, et vos e-mails légitimes
     risquent d'être refusés.
+  observed: >-
+    sans enregistrement SPF valide : {names}. Enregistrement publié : {record}.
   fix: >-
     Retirer ou corriger les « include: » ou « redirect= » signalés : chaque cible doit publier
     exactement un enregistrement SPF valide, sinon l'évaluation se termine en « permerror ».
@@ -61,6 +72,8 @@ email.spf.too_many_lookups:
     La vérification de vos e-mails demande trop d'étapes. Au-delà de la limite prévue, les
     messageries abandonnent : la protection ne fonctionne plus et des e-mails légitimes peuvent
     être refusés.
+  observed: >-
+    au moins {lookups} requêtes DNS, pour un maximum de 10. Enregistrement publié : {record}.
   fix: >-
     Redescendre à 10 requêtes DNS au maximum (include, a, mx, ptr, exists et redirect, includes
     imbriqués compris) : supprimer les services inutilisés ou remplacer « a » et « mx » par des
@@ -72,6 +85,8 @@ email.spf.all_pass:
   explanation: >-
     La configuration actuelle déclare que tous les serveurs du monde peuvent envoyer des e-mails
     avec votre adresse. Un fraudeur qui se fait passer pour vous semble donc légitime.
+  observed: >-
+    enregistrement publié : {record}.
   fix: >-
     Remplacer « +all » (ou « all ») par « -all » après avoir vérifié que tous les services
     d'envoi légitimes sont listés.
@@ -82,6 +97,8 @@ email.spf.too_permissive:
   explanation: >-
     La liste des serveurs autorisés semble stricte, mais une de ses entrées accepte des millions
     d'adresses, voire toutes. Un fraudeur qui se fait passer pour vous peut donc sembler légitime.
+  observed: >-
+    termes en cause : {terms}. Enregistrement publié : {record}.
   fix: >-
     Remplacer les termes signalés par les adresses exactes des serveurs d'envoi. S'il s'agit d'un
     « include: », demander au prestataire de corriger sa liste ou retirer ce service.
@@ -92,6 +109,8 @@ email.spf.all_weak:
   explanation: >-
     Vos serveurs autorisés sont listés, mais rien n'indique que les autres doivent être refusés.
     La protection est donc très limitée.
+  observed: >-
+    enregistrement publié : {record}.
   fix: >-
     Terminer l'enregistrement par « -all » (ou « ~all » pendant une phase de transition) à la
     place de « ?all » ou d'une fin sans « all ».
@@ -102,6 +121,8 @@ email.spf.softfail:
   explanation: >-
     Les e-mails envoyés par des serveurs inconnus sont considérés comme douteux, sans être
     clairement refusés. C'est acceptable si la protection DMARC est active.
+  observed: >-
+    enregistrement publié : {record}.
   fix: >-
     Passer de « ~all » à « -all » une fois tous les services d'envoi recensés, ou conserver
     « ~all » avec une politique DMARC « quarantine » ou « reject ».
@@ -112,6 +133,8 @@ email.spf.ptr:
   explanation: >-
     Une partie de la configuration repose sur une ancienne méthode, lente et peu fiable, que
     certaines messageries ignorent.
+  observed: >-
+    enregistrement publié : {record}.
   fix: >-
     Remplacer le mécanisme « ptr » par des « ip4: », « ip6: » ou « include: » (RFC 7208,
     section 5.5).
@@ -123,6 +146,8 @@ email.dmarc.missing:
     Rien n'indique aux messageries quoi faire d'un e-mail qui se fait passer pour vous. Un faux
     message de votre part, par exemple une fausse facture, a plus de chances d'arriver à
     destination, et vous n'en êtes pas informés.
+  observed: >-
+    aucun enregistrement DMARC, ni sur ce domaine ni sur un domaine parent.
   fix: >-
     Publier en TXT sur _dmarc.<domaine> « v=DMARC1; p=none; rua=mailto:<boîte de rapports> »,
     analyser les rapports, puis passer à « quarantine » et enfin à « reject ».
@@ -133,6 +158,8 @@ email.dmarc.invalid:
   explanation: >-
     Une protection a été mise en place, mais elle contient une erreur. Les messageries
     l'ignorent, comme si elle n'existait pas.
+  observed: >-
+    enregistrement publié sur « _dmarc » pour {name} : {records}.
   fix: >-
     Publier un seul enregistrement valide sur _dmarc.<domaine>, qui commence par
     « v=DMARC1; p=… » avec p=none, quarantine ou reject.
@@ -143,6 +170,8 @@ email.dmarc.policy_none:
   explanation: >-
     Les e-mails qui se font passer pour vous peuvent être détectés, mais ils sont quand même
     livrés. C'est une étape normale au début, qui ne doit pas durer.
+  observed: >-
+    enregistrement publié pour {name} : {record}.
   fix: >-
     Vérifier dans les rapports DMARC que les envois légitimes passent SPF ou DKIM avec
     alignement, puis passer à « p=quarantine » et enfin à « p=reject ».
@@ -153,6 +182,8 @@ email.dmarc.policy_quarantine:
   explanation: >-
     Les e-mails qui se font passer pour vous sont placés dans le courrier indésirable. C'est une
     bonne protection ; un destinataire peut néanmoins encore les ouvrir.
+  observed: >-
+    enregistrement publié pour {name} : {record}.
   fix: >-
     Si les rapports DMARC ne montrent plus d'envois légitimes en échec, passer de
     « p=quarantine » à « p=reject ».
@@ -162,6 +193,8 @@ email.dmarc.pct_partial:
   title: La protection contre l'usurpation ne s'applique qu'à une partie des e-mails
   explanation: >-
     Seul un pourcentage des faux e-mails est traité. Les autres peuvent encore être livrés.
+  observed: >-
+    enregistrement publié pour {name} : {record}.
   fix: >-
     Retirer « pct= » ou le remettre à 100 une fois la phase de transition terminée.
 
@@ -171,6 +204,8 @@ email.dmarc.no_rua:
   explanation: >-
     Les messageries peuvent vous signaler les tentatives d'usurpation de votre adresse, mais
     aucune adresse n'est prévue pour recevoir ces rapports.
+  observed: >-
+    enregistrement publié pour {name} : {record}.
   fix: >-
     Ajouter « rua=mailto:<boîte de rapports> » à l'enregistrement DMARC. Si la boîte est sur un
     autre domaine, celui-ci doit autoriser la réception (RFC 7489, section 7.1).
@@ -181,6 +216,8 @@ email.dmarc.sp_weaker:
   explanation: >-
     Un fraudeur peut contourner la protection en utilisant une variante de votre adresse, par
     exemple « @service.votre-commune.ch ».
+  observed: >-
+    enregistrement publié pour {name} : {record}.
   fix: >-
     Retirer « sp= » de l'enregistrement DMARC ou l'aligner sur la valeur de « p= ».
 
@@ -190,6 +227,8 @@ email.dkim.not_found:
   explanation: >-
     Nous n'avons pas trouvé de signature électronique sous les noms habituels. Cela ne prouve pas
     qu'elle est absente : elle peut porter un autre nom. Votre prestataire peut le confirmer.
+  observed: >-
+    aucune clé sous les sélecteurs essayés : {selectors}.
   fix: >-
     Vérifier dans l'en-tête « DKIM-Signature » d'un e-mail envoyé que le message est signé avec
     d=<domaine>. Sinon, activer DKIM avec une clé RSA de 2048 bits chez chaque service d'envoi.
@@ -200,6 +239,8 @@ email.dkim.weak_key:
   explanation: >-
     Vos e-mails sont signés, mais avec une clé d'une ancienne génération. Avec des moyens
     importants, un attaquant pourrait l'imiter.
+  observed: >-
+    clé RSA de {bits} bits.
   fix: >-
     Générer une clé RSA de 2048 bits sous un nouveau sélecteur, basculer la signature, puis
     supprimer l'ancien enregistrement après quelques jours.
@@ -210,6 +251,8 @@ email.mta_sts.missing:
   explanation: >-
     Les e-mails qui vous sont envoyés sont en général chiffrés pendant leur transport, mais rien
     ne l'impose. Un attaquant bien placé sur le réseau pourrait les lire.
+  observed: >-
+    aucune politique MTA-STS active.
   fix: >-
     Publier une politique sur https://mta-sts.<domaine>/.well-known/mta-sts.txt et le TXT
     « v=STSv1; id=… » sur _mta-sts.<domaine>. Commencer par « mode: testing ».
@@ -220,6 +263,8 @@ email.mta_sts.invalid:
   explanation: >-
     Une règle imposant le chiffrement est annoncée, mais elle est introuvable ou incorrecte. Elle
     ne protège donc pas, et peut dans certains cas gêner la réception d'e-mails.
+  observed: >-
+    la politique annoncée ne peut pas être appliquée.
   fix: >-
     Vérifier que le fichier est servi en HTTPS avec un certificat valide, sans redirection, et
     qu'il contient version, mode, max_age et une ligne mx pour chaque serveur MX.
@@ -230,6 +275,8 @@ email.mta_sts.testing:
   explanation: >-
     La règle est en place, mais elle n'est pas encore appliquée. C'est une étape normale avant
     l'activation.
+  observed: >-
+    la politique est en « mode: testing ».
   fix: >-
     Passer à « mode: enforce » et modifier l'« id » du TXT _mta-sts une fois que les rapports
     TLS-RPT ne montrent plus d'échecs.
@@ -240,6 +287,8 @@ email.tls_rpt.missing:
   explanation: >-
     Si un e-mail qui vous est destiné ne peut pas être transmis de façon chiffrée, personne n'en
     est averti.
+  observed: >-
+    aucun enregistrement TLS-RPT valide.
   fix: >-
     Publier en TXT sur _smtp._tls.<domaine> « v=TLSRPTv1; rua=mailto:<boîte de rapports> ».
 
@@ -250,6 +299,8 @@ dns.dnssec.unsigned:
     Le nom de domaine fonctionne comme un annuaire qui indique où se trouvent votre site et votre
     messagerie. Sans signature, un attaquant pourrait plus facilement falsifier cet annuaire et
     rediriger vos visiteurs.
+  observed: >-
+    aucun enregistrement DS pour la zone {zone}.
   fix: >-
     Activer DNSSEC chez l'hébergeur DNS, puis faire publier l'enregistrement DS par le registrar.
     C'est souvent une simple option.
@@ -260,6 +311,8 @@ dns.dnssec.broken:
   explanation: >-
     La signature de votre nom de domaine est incorrecte ou expirée. Pour une partie des
     internautes, votre site et votre messagerie peuvent être inaccessibles.
+  observed: >-
+    la validation de la zone {zone} échoue.
   fix: >-
     Comparer le DS publié par le registrar avec la KSK de la zone et vérifier l'expiration des
     RRSIG. Cause fréquente : changement d'hébergeur DNS sans retrait préalable du DS.
@@ -271,6 +324,8 @@ web.tls.expired:
     Le certificat prouve aux visiteurs qu'ils sont bien sur votre site et permet de chiffrer les
     échanges. Il n'est plus valable : les navigateurs affichent un avertissement à la place du site,
     et les habitants risquent de s'habituer à ignorer ce genre d'alerte.
+  observed: >-
+    le certificat a expiré le {expires_on}.
   fix: >-
     Renouveler et installer le certificat, puis automatiser le renouvellement (ACME). S'il a déjà
     été renouvelé, recharger le serveur web, qui utilise peut-être encore l'ancien fichier.
@@ -281,6 +336,8 @@ web.tls.expires_soon:
   explanation: >-
     Le certificat de votre site arrive à échéance et n'a pas encore été renouvelé. Sans
     intervention, les navigateurs afficheront un avertissement à la place du site.
+  observed: >-
+    le certificat expire le {expires_on}.
   fix: >-
     Vérifier que le renouvellement automatique (ACME) fonctionne, ou commander et installer le
     nouveau certificat avant la date indiquée.
@@ -291,6 +348,8 @@ web.tls.wrong_name:
   explanation: >-
     Le site présente un certificat qui ne correspond pas à son adresse. Les navigateurs affichent
     un avertissement, comme si quelqu'un se faisait passer pour vous.
+  observed: >-
+    noms couverts par le certificat : {names}.
   fix: >-
     Émettre un certificat dont le champ « Subject Alternative Name » contient ce nom d'hôte, avec
     et sans « www » si les deux adresses existent, ou corriger l'hôte virtuel (SNI). Si l'adresse
@@ -302,6 +361,8 @@ web.tls.untrusted:
   explanation: >-
     Les navigateurs ne peuvent pas vérifier qui a délivré le certificat de votre site, ou celui-ci
     n'est pas encore valable. Une partie des visiteurs voit un avertissement au lieu du site.
+  observed: >-
+    le certificat est refusé lors d'une connexion ordinaire.
   fix: >-
     Installer la chaîne complète (« fullchain »), certificat intermédiaire à jour compris, et
     remplacer un éventuel certificat autosigné par celui d'une autorité reconnue. Contrôler aussi
@@ -313,6 +374,8 @@ web.tls.old_protocol:
   explanation: >-
     Le site chiffre les échanges avec une méthode ancienne et abandonnée. Les navigateurs récents
     refusent de l'ouvrir, et les données des visiteurs sont moins bien protégées.
+  observed: >-
+    la connexion s'établit en {version}, sans version plus récente.
   fix: >-
     Activer TLS 1.2 et TLS 1.3 sur le serveur ou le répartiteur de charge, puis désactiver
     TLS 1.0 et 1.1. Une mise à jour du système est souvent nécessaire.
@@ -324,6 +387,8 @@ web.hsts.missing:
     Rien n'indique aux navigateurs de toujours utiliser la connexion chiffrée. Sur un réseau
     Wi-Fi public, un attaquant pourrait détourner la première connexion d'un visiteur vers une
     copie non protégée du site.
+  observed: >-
+    pas d'en-tête Strict-Transport-Security valable dans la première réponse HTTPS.
   fix: >-
     Envoyer sur toutes les réponses HTTPS l'en-tête « Strict-Transport-Security:
     max-age=31536000 ». Commencer par une durée courte, et n'ajouter « includeSubDomains » que si
@@ -335,6 +400,8 @@ web.hsts.short:
   explanation: >-
     Les navigateurs doivent utiliser la connexion chiffrée, mais ils oublient vite cette règle.
     Une personne qui visite rarement votre site n'est donc presque pas protégée.
+  observed: >-
+    la durée annoncée (max-age) est de {max_age}.
   fix: >-
     Augmenter « max-age » dans l'en-tête Strict-Transport-Security : au moins 15552000 (180
     jours), de préférence 31536000 (un an).
@@ -346,6 +413,8 @@ web.headers.csp:
     Si un attaquant parvient à glisser du code dans une page de votre site, rien n'empêche les
     navigateurs de l'exécuter. Il pourrait par exemple copier ce que les visiteurs saisissent
     dans un formulaire.
+  observed: >-
+    aucune directive « script-src » ou « default-src » sur la page d'accueil.
   fix: >-
     Définir un en-tête Content-Security-Policy avec au moins « default-src » ou « script-src ».
     Le tester d'abord avec Content-Security-Policy-Report-Only pour ne pas bloquer le site.
@@ -356,6 +425,8 @@ web.headers.framing:
   explanation: >-
     Un site malveillant peut afficher vos pages dans les siennes et amener un visiteur à cliquer,
     sans le savoir, sur un bouton de votre site.
+  observed: >-
+    ni « frame-ancestors » restrictif, ni X-Frame-Options valable sur la page d'accueil.
   fix: >-
     Envoyer l'en-tête « Content-Security-Policy: frame-ancestors 'self' » (à ajouter à la CSP
     existante) ou, à défaut, « X-Frame-Options: SAMEORIGIN ». Lister les sites partenaires qui
@@ -367,6 +438,8 @@ web.headers.nosniff:
   explanation: >-
     Un fichier déposé sur votre site, par exemple une fausse image, pourrait être interprété comme
     un programme par le navigateur d'un visiteur.
+  observed: >-
+    l'en-tête X-Content-Type-Options n'est pas réglé sur « nosniff ».
   fix: >-
     Envoyer l'en-tête « X-Content-Type-Options: nosniff » sur toutes les réponses, après avoir
     vérifié que le Content-Type des scripts et des feuilles de style est correct.
@@ -377,6 +450,8 @@ web.headers.referrer_policy:
   explanation: >-
     Lorsqu'un visiteur suit un lien vers un autre site, celui-ci peut recevoir l'adresse de la page
     d'où il vient. Les navigateurs récents la raccourcissent déjà si le site ne demande rien.
+  observed: >-
+    aucune règle Referrer-Policy restrictive sur la page d'accueil.
   fix: >-
     Envoyer l'en-tête « Referrer-Policy: strict-origin-when-cross-origin », ou une valeur plus
     stricte.

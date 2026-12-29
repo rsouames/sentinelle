@@ -29,7 +29,7 @@ website: otherwise every run reports it as "not checked".
 
 ## Planned
 
-French HTML/PDF report, alert email, and port exposure checks for clients who signed a consent.
+Alert email, and port exposure checks for clients who signed a consent.
 
 ## What changed since last time
 
@@ -41,6 +41,24 @@ Each `run` is saved and compared with the past. It prints the changes first, the
 - The first success of a check is a starting point: its findings are not called new.
 - Runs are deleted after two years, except those that the next comparison needs.
 - Organisations are recognised by their `slug`. Changing it starts a new history.
+
+## The report
+
+`sentinelle report` makes a French PDF from the last saved run, without contacting any server: a
+letter for the client, then notes that it can forward to its IT provider.
+
+- The letter has the critical, high and medium problems, what is in order, and what could not be
+  checked. The notes have every finding, with what was seen and what to change.
+- `--intro` is a text file with your opening paragraphs for this letter.
+- `--since` is the date of your previous report. The letter then says what was fixed and what is
+  new. The minor changes are left out.
+- A problem found earlier stays in the report when its check fails, with the date it was last seen.
+- An existing file is never replaced. You send the PDF yourself.
+
+The texts are in [`catalog.yaml`](src/sentinelle/data/catalog.yaml),
+[`checks.yaml`](src/sentinelle/data/checks.yaml) and
+[`letter.typ`](src/sentinelle/data/letter.typ). The font is EB Garamond, under the
+[SIL Open Font License](src/sentinelle/data/fonts/OFL.txt).
 
 ## What it does not do
 
@@ -79,6 +97,8 @@ The systems being checked are not trusted:
 - Configuration files with repeated keys or YAML aliases are refused.
 - In the history, every value is a bound SQL parameter and every SQL text is a constant. A test
   reads the source to enforce it.
+- In the report, text from servers is given to the typesetter as data, never as code. Long values
+  are cut at 300 characters.
 
 ## Usage
 
@@ -90,13 +110,15 @@ uv run sentinelle run --config-dir /etc/sentinelle             # all organisatio
 uv run sentinelle run --org commune-exemple                    # only one
 uv run sentinelle run --no-save                                # compare, but do not keep
 uv run sentinelle history commune-exemple                      # past runs
+uv run sentinelle report commune-exemple --output rapport.pdf --intro intro.txt --since 2026-11-27
 uv run sentinelle check-consent commune-exemple --config-dir examples
 ```
 
 The last command reports a refusal: the example uses a documentation address (203.0.113.10), which
 is not a public one.
 
-The configuration directory holds `orgs.yaml` and `consents/*.yaml`; see [`examples/`](examples/).
+The configuration directory holds `orgs.yaml`, `report.yaml` (your name and contact details, for the
+report) and `consents/*.yaml`; see [`examples/`](examples/).
 It contains client data, so keep it out of this repository.
 
 The results are kept in `history.sqlite3`, in the data directory. Only its owner can read it. The

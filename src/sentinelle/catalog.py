@@ -14,6 +14,7 @@ class CatalogEntry(StrictModel):
     severity: Annotated[Severity, BeforeValidator(lambda name: Severity[str(name).upper()])]
     title: str = Field(min_length=1)
     explanation: str = Field(min_length=1)  # for a non-technical reader
+    observed: str = Field(min_length=1)  # what was seen, for the IT provider
     fix: str = Field(min_length=1)  # for the IT provider
 
 

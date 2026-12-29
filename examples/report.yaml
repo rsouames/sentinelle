@@ -1,0 +1,5 @@
+# Sender of the reports. Copy this file next to orgs.yaml and edit it there.
+name: Camille Exemple
+lines:                               # optional: shown under the name
+  - camille@exemple.example
+  - 021 000 00 00

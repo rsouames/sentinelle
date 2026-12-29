@@ -3,7 +3,7 @@
 import os
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
@@ -20,6 +20,7 @@ from sentinelle.models import CheckOutcome, Finding, OutcomeStatus, Severity
 from sentinelle.net.dns import DnspythonResolver
 from sentinelle.net.http import HttpClient
 from sentinelle.net.tls import TlsClient
+from sentinelle.report import build, load_sender, render
 from sentinelle.runner import run_passive_checks
 from sentinelle.text import printable
 
@@ -183,6 +184,59 @@ def show_history(
         typer.echo(f"  {_date(run.started_at)}  {', '.join(counts) or 'no findings'}")
     if not runs:
         typer.echo("  no runs saved yet")
+
+
+@app.command("report")
+def make_report(
+    org: Annotated[str, typer.Argument(help="Slug of the organisation.")],
+    output: Annotated[Path, typer.Option(help="PDF to create. An existing file is refused.")],
+    intro: Annotated[
+        Path | None, typer.Option(help="Text file with your opening paragraphs, in French.")
+    ] = None,
+    since: Annotated[
+        datetime | None,
+        typer.Option(formats=["%Y-%m-%d"], help="Date of the previous report: say what changed."),
+    ] = None,
+    config_dir: ConfigDir = DEFAULT_CONFIG_DIR,
+    data_dir: DataDir = DEFAULT_DATA_DIR,
+) -> None:
+    """Make the French report of the last saved run, as a PDF. Contacts no server."""
+    with _config_errors():
+        organisation = _select(load_organisations(config_dir / "orgs.yaml"), org)
+        sender = load_sender(config_dir / "report.yaml")
+        opening = "" if intro is None else _read_text(intro)
+        with History.open(data_dir, read_only=True) as history:
+            now = history.state(organisation.slug)
+            if now is None:
+                raise ConfigError(f"no results for {org!r}: use `sentinelle run` first")
+            earlier = None
+            if since is not None:
+                next_day = datetime.combine(since.date() + timedelta(days=1), time(), _ZONE)
+                earlier = history.state(organisation.slug, before=next_day)
+                if earlier is None:
+                    raise ConfigError(f"no saved run on or before {since.date()}")
+                if earlier.run_at == now.run_at:
+                    raise ConfigError(f"no run after {since.date()}: use `sentinelle run` first")
+        today = datetime.now(_ZONE).date()
+        pdf = render(build(organisation, sender, now, since=earlier, intro=opening, today=today))
+        _write_new(output, pdf)
+    _echo(f"{organisation.name}: {output}, from the checks of {_date(now.run_at)}")
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"cannot read {path}: {exc}") from exc
+
+
+def _write_new(path: Path, content: bytes) -> None:
+    """Create a file that only its owner can read, and never replace one."""
+    try:
+        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
+            file.write(content)
+    except OSError as exc:
+        raise ConfigError(f"cannot create {path}: {exc.strerror}") from exc
 
 
 @app.command("check-consent")

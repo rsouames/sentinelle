@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sentinelle.config import load_organisations
 from sentinelle.consent import ScopeGuard, load_consents
+from sentinelle.report import load_sender
 
 EXAMPLES = Path(__file__).parents[2] / "examples"
 
@@ -17,3 +18,7 @@ def test_the_example_configuration_is_consistent() -> None:
     for org in with_consent:
         record = ScopeGuard(org, consents, today=lambda: date(2027, 1, 15)).require_consent()
         assert all(any(ip in network for network in record.scope.ips) for ip in org.ips)
+
+
+def test_the_example_sender_is_valid() -> None:
+    assert load_sender(EXAMPLES / "report.yaml").name

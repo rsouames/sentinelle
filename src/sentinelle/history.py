@@ -16,7 +16,7 @@ from typing import Self
 
 from sentinelle.config import ConfigError
 from sentinelle.diff import CheckKey, Past
-from sentinelle.models import CheckOutcome, Finding, Severity
+from sentinelle.models import CheckOutcome, Finding, OutcomeStatus, Severity
 
 FILE_NAME = "history.sqlite3"
 RETENTION = timedelta(days=731)
@@ -65,6 +65,21 @@ WHERE o.id IN (
 ORDER BY o.id, f.id
 """
 
+_RUN_BEFORE = """
+SELECT id, started_at FROM runs WHERE organisation = ? AND started_at < ? ORDER BY id DESC LIMIT 1
+"""
+
+_SUCCESSES_UNTIL = """
+SELECT o.check_name, o.target, r.started_at, f.check_id, f.target, f.severity, f.evidence
+FROM outcomes AS o JOIN runs AS r ON r.id = o.run_id LEFT JOIN findings AS f ON f.outcome_id = o.id
+WHERE o.id IN (
+    SELECT max(o.id) FROM outcomes AS o JOIN runs AS r ON r.id = o.run_id
+    WHERE r.organisation = ? AND r.id <= ? AND o.status <> 'error'
+    GROUP BY o.check_name, o.target
+)
+ORDER BY o.id, f.id
+"""
+
 _RUNS = """
 SELECT r.id, r.started_at,
     (SELECT count(*) FROM outcomes AS o WHERE o.run_id = r.id AND o.status = 'error')
@@ -103,6 +118,25 @@ class RunSummary:
     started_at: datetime
     findings: dict[Severity, int]
     not_checked: int
+
+
+@dataclass(frozen=True)
+class CheckState:
+    """What is known about one check: its last success, and whether it has failed since."""
+
+    check: str
+    target: str
+    seen_at: datetime | None  # date of the last success
+    findings: tuple[Finding, ...] = ()
+    error: str | None = None  # why the last run could not check it
+
+
+@dataclass(frozen=True)
+class State:
+    """What is known about one organisation after a run."""
+
+    run_at: datetime
+    checks: tuple[CheckState, ...]
 
 
 @contextmanager
@@ -156,6 +190,35 @@ class History:
                     finding = Finding(check_id, target, Severity(severity), json.loads(evidence))
                     successes[name, check_target] = (*found, finding)
             return Past(datetime.fromisoformat(last_run[1]), previous, successes)
+
+    def state(self, organisation: str, *, before: datetime | None = None) -> State | None:
+        """The checks of the last run (before a date), each with its last success at that time."""
+        limit = "9999" if before is None else _timestamp(before)
+        with _errors(self._file):
+            values = (_text(organisation), limit)
+            run = self._connection.execute(_RUN_BEFORE, values).fetchone()
+            if run is None:
+                return None
+            seen: dict[CheckKey, tuple[datetime, tuple[Finding, ...]]] = {}
+            rows = self._connection.execute(_SUCCESSES_UNTIL, (_text(organisation), run[0]))
+            for name, check_target, seen_at, check_id, target, severity, evidence in rows:
+                key = (name, check_target)
+                date, found = seen.get(key, (datetime.fromisoformat(seen_at), ()))
+                if check_id is not None:
+                    finding = Finding(check_id, target, Severity(severity), json.loads(evidence))
+                    found = (*found, finding)
+                seen[key] = (date, found)
+            checks = self._connection.execute(
+                "SELECT check_name, target, status, error FROM outcomes WHERE run_id = ?"
+                " ORDER BY id",
+                (run[0],),
+            )
+            states = []
+            for name, target, status, error in checks:
+                last, found = seen.get((name, target), (None, ()))
+                failure = (error or "") if status == OutcomeStatus.ERROR else None
+                states.append(CheckState(name, target, last, found, failure))
+            return State(datetime.fromisoformat(run[1]), tuple(states))
 
     def save(
         self, organisation: str, started_at: datetime, outcomes: Iterable[CheckOutcome]
